@@ -1,0 +1,18 @@
+@media screen and (orientation:portrait) {
+  <meta name="viewport" content="width=800,initial-scale=1">
+}
+@media screen and (orientation:landscape) {
+  <meta name="viewport" content="height=600,initial-scale=1">
+}
+body {background-color:pink}
+h1 {font-family:Tahoma, Geneva, sans-serif; font-size:36px; color:#FFF; text-align:center}
+h2 {font-family:Tahoma, Geneva, sans-serif; font-size:18px; color:#FFF;text-align:center}
+h3 {font-family:Tahoma, Geneva, sans-serif; font-size:14px; color:#FFF;text-align:center}
+p {font-family:Tahoma, Geneva, sans-serif; font-size:12px; color:#FFF; text-align:center}
+.divCanvas {
+     width: 800px;
+     height: 600px;
+     margin: 0px auto;
+     border:none; 
+     cursor:pointer;
+   }
