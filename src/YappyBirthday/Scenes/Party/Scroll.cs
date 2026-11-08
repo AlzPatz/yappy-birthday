@@ -7,7 +7,8 @@ namespace YappyBirthday.Scenes;
 /// line is shown at its centre. Every number is the JS constant or formula; the colours are passed premultiplied as
 /// written. Fixed here: Q1 (the JS passed the raw "L"/"C"/"R" code to the draw call, so every line drew left-aligned;
 /// each line now uses <see cref="JustifyCode.FromCode"/>). An empty piece, or one starting with another character, is a
-/// Left line at <see cref="TextLeft"/> (the JS left its start x undefined).
+/// Left line at <see cref="TextLeft"/> (the JS left its start x undefined). Also fixed: the scrolling lines' fade window
+/// (scroll.js:85-117), so lines fade in and out on the paper (<see cref="LineOpacity"/>).
 /// </summary>
 public sealed class Scroll
 {
@@ -21,6 +22,13 @@ public sealed class Scroll
 
     // The opacity ramp at the box's bottom and top, as a fraction of its height (scroll.js:61-114).
     public const double Extra = 0.05;
+
+    // The opaque paper under the text, in world y relative to the scroll's centre y. Measured on
+    // assets/textures/scroll.png (600×450, drawn 1:1 centred on the scroll): inside the text columns (image x 100..500 =
+    // world x −200..200) alpha is ≥ 50% from image row 25 (worst, at x 300) down to row 416 (worst, at x 500), so the
+    // paper covers at least world y −191..200.
+    public const double PaperTop = 200.0;
+    public const double PaperBottom = -191.0;
 
     /// <summary>One scrolling line.</summary>
     public sealed record ScrollLine(string Text, double StartX, Justify Justify);
@@ -114,7 +122,38 @@ public sealed class Scroll
         draw.Draw(_image, (float)_x, (float)_y, (float)_w, (float)_h, 0f, ScrollDepth, f, f, f, f, 0f, 0f, 1f, 1f);
     }
 
-    /// <summary><c>display_scrolling</c> (scroll.js:61-114), Q1 fixed.</summary>
+    /// <summary>
+    /// The opacity of a scrolling line whose glyph top is at world y <paramref name="yl"/>. Fix of scroll.js:85-117: the
+    /// JS faded over <c>bottom &lt; y &lt; top</c> with y the glyph top, so lines showed off the paper over black. Here
+    /// the glyph box <c>[y − fontSize, y]</c> must lie inside the paper (<see cref="PaperBottom"/>..<see cref="PaperTop"/>),
+    /// and the same <see cref="Extra"/> ramp runs over that band; outside it the opacity is 0.
+    /// </summary>
+    public double LineOpacity(double yl)
+    {
+        var paperTop = _y + PaperTop;
+        var paperBottom = _y + PaperBottom;
+        var glyphBottom = yl - _fontSize;
+        if (!(glyphBottom > paperBottom && yl < paperTop))
+        {
+            return 0.0;
+        }
+
+        var span = (paperTop - paperBottom) - _fontSize;
+        var ft = (glyphBottom - paperBottom) / span;
+        if (ft <= Extra)
+        {
+            return ft / Extra;
+        }
+
+        if (ft > 1.0 - Extra)
+        {
+            return 1.0 - ((ft - (1.0 - Extra)) / Extra);
+        }
+
+        return 1.0;
+    }
+
+    /// <summary><c>display_scrolling</c> (scroll.js:61-114), Q1 fixed, fade window fixed (<see cref="LineOpacity"/>).</summary>
     public void DisplayScrolling(StepDrawList draw, double frac)
     {
         if (frac < FracFade)
@@ -129,24 +168,8 @@ public sealed class Scroll
         {
             var line = Lines[l];
             var yl = StartY[l] + (f * Distance);
-            var o = 0.0;
-            if (yl > Bottom && yl < Top)
-            {
-                var ft = (yl - Bottom) / _h;
-                if (ft <= Extra)
-                {
-                    o = ft / Extra;
-                }
-                else if (ft > 1.0 - Extra)
-                {
-                    o = 1.0 - ((ft - (1.0 - Extra)) / Extra);
-                }
-                else
-                {
-                    o = 1.0;
-                }
-            }
-
+            // Fix of scroll.js:85-117: every line is still submitted, at opacity 0 off the paper.
+            var o = LineOpacity(yl);
             draw.DrawString(line.Text, _font, _fontSize, (float)line.StartX, (float)yl, TextDepth, line.Justify,
                 (float)(_r * o), (float)(_g * o), (float)(_b * o), (float)(_a * o));
         }

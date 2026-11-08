@@ -71,6 +71,7 @@ Knowingly fixed bugs:
 - wrong code not cleared
 - castle jump
 - left-aligned scroll lines
+- scroll lines fade in and out on the paper, not over the black past the scroll's edge
 - stacked talking samples
 - correct alpha
 

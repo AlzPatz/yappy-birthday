@@ -1,3 +1,4 @@
+using YappyBirthday.Engine;
 using YappyBirthday.Graphics;
 using YappyBirthday.Scenes;
 
@@ -120,17 +121,92 @@ public class ScrollTests
     }
 
     [Fact]
+    public void LineOpacity_GlyphBoxOnThePaper_SpotValuesAndBand()
+    {
+        var s = Made();
+        Assert.Equal((200.0, -191.0), (Scroll.PaperTop, Scroll.PaperBottom));
+
+        // Spot values: the glyph box [y − 28, y] must sit inside −191..200; span 363, ramp 0.05 · 363 = 18.15 px.
+        Assert.Equal(0.0, s.LineOpacity(-163.0));
+        Assert.True(Math.Abs(s.LineOpacity(-162.0) - ((1.0 / 363.0) / 0.05)) < 1e-9, $"{s.LineOpacity(-162.0)}");
+        Assert.Equal(1.0, s.LineOpacity(0.0));
+        Assert.Equal(0.0, s.LineOpacity(200.0));
+
+        // Visible only inside the band; ramps over its bottom and top 18.15 px; full in between.
+        for (var y = -300.0; y <= 300.0; y += 0.25)
+        {
+            var o = s.LineOpacity(y);
+            Assert.InRange(o, 0.0, 1.0);
+            if (o > 0.0)
+            {
+                Assert.True(y - 28.0 > -191.0 && y < 200.0, $"y {y}: o {o}");
+            }
+
+            if (y <= -163.0 || y >= 200.0)
+            {
+                Assert.Equal(0.0, o);
+            }
+            else if (y >= -144.75 && y <= 181.75)
+            {
+                Assert.Equal(1.0, o);
+            }
+            else
+            {
+                Assert.True(o > 0.0 && o < 1.0, $"y {y}: o {o}");
+            }
+        }
+    }
+
+    [Fact]
+    public void DisplayMessage_EveryStep_VisibleLinesStayOnThePaper()
+    {
+        // Walk display_message as the Party does: a double count adding the widened step, clamped (>) to 80.
+        var s = Made();
+        var count = 0.0;
+        var visible = new int[s.NumLines];
+        for (var n = 1; n <= 4800; n++)
+        {
+            count += FixedStepClock.StepSeconds;
+            if (count > 80.0)
+            {
+                count = 80.0;
+            }
+
+            var d = new StepDrawList();
+            s.DisplayScrolling(d, count / 80.0);
+            var texts = Texts(d);
+            if (count / 80.0 >= 0.1)
+            {
+                Assert.Equal(s.NumLines, texts.Count);
+            }
+
+            for (var l = 0; l < texts.Count; l++)
+            {
+                var t = texts[l];
+                if (t.A > 0f)
+                {
+                    visible[l]++;
+                    Assert.True((double)t.Y - t.Size >= -191.0 && t.Y <= 200.0, $"step {n}: line {l} at y {t.Y}, a {t.A}");
+                }
+            }
+        }
+
+        // Every line was shown on some steps, so the check above was not vacuous.
+        Assert.All(visible, v => Assert.True(v > 0));
+    }
+
+    [Fact]
     public void Scrolling_OpacityRamps_AndZeroOutsideBox()
     {
         var s = Made();
         foreach (var (y, o) in new[]
                  {
-                     (-225.0 + 11.25, 0.5),
-                     (225.0 - 11.25, 0.5),
-                     (-225.0 + 4.5, 0.2),
-                     (225.0 - 4.5, 0.2),
-                     (-225.0 + 22.5, 1.0),
-                     (225.0 - 30.0, 1.0),
+                     (-163.0 + 9.075, 0.5),
+                     (200.0 - 9.075, 0.5),
+                     (-163.0 + 3.63, 0.2),
+                     (200.0 - 3.63, 0.2),
+                     (-163.0 + 18.5, 1.0),
+                     (200.0 - 18.5, 1.0),
                  })
         {
             var d = new StepDrawList();
@@ -143,15 +219,15 @@ public class ScrollTests
             Assert.Equal(0f, line.R);
         }
 
-        // Outside the box (below the bottom, above the top, on the edges): submitted with opacity 0.
-        foreach (var y in new[] { -300.0, -225.0, 225.0, 300.0 })
+        // Off the paper (below, above, on the band's edges, and the old JS window's edges): submitted with opacity 0.
+        foreach (var y in new[] { -300.0, -225.0, -163.0, 200.0, 225.0, 300.0 })
         {
             var d = new StepDrawList();
             var frac = FracFor(s, 2, y);
             s.DisplayScrolling(d, frac);
             var line = Texts(d)[2];
             var exact = s.StartY[2] + (((frac - 0.1) / 0.9) * s.Distance);
-            if (exact > -225.0 && exact < 225.0)
+            if (exact - 28.0 > -191.0 && exact < 200.0)
             {
                 // Rounding put it a hair inside: the ramp gives (almost) 0.
                 Assert.True(line.A < 1e-6f);
