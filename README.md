@@ -34,7 +34,7 @@ dist/yappy-birthday/yappy-birthday
 ```
 
 `packaging/publish.sh [outdir]` makes a framework-dependent release in `dist/yappy-birthday` (or `outdir`), keeping only
-the Linux native libraries. For a menu entry with the original site's icon, run
+the Linux native libraries. The outdir must be empty or an earlier release, since publishing empties it first. For a menu entry with the original site's icon, run
 `bash dist/yappy-birthday/install-desktop.sh`; `bash dist/yappy-birthday/install-desktop.sh --uninstall` removes it. The
 entry is per user (no root). The release folder can be copied anywhere; run `install-desktop.sh` again after moving it.
 

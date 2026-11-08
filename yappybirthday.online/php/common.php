@@ -6,7 +6,7 @@
 
     // These variables define the connection information for your MySQL database 
     $username = "yappy"; 
-    $password = "Z7Y32a098xlk23TT"; 
+    $password = "REDACTED"; // REDACTED
     $host = "localhost"; 
     $dbname = "yappybirthday"; 
 

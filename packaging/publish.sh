@@ -9,6 +9,11 @@ mkdir -p "$out"
 out=$(cd "$out" && pwd)
 
 if [ "$out" = "/" ] || [ "$out" = "${HOME:-}" ]; then echo "refusing to empty $out" >&2; exit 2; fi
+# Only empty a folder that is already empty or that an earlier run of this script published (marked by .yappy-release).
+if [ ! -e "$out/.yappy-release" ] && [ -n "$(find "$out" -mindepth 1 -maxdepth 1 -print -quit)" ]; then
+    echo "refusing to empty $out: not a yappy release folder" >&2
+    exit 2
+fi
 find "$out" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 
 # No RuntimeIdentifier on purpose (NU1101 on Fedora's SDK when a RID is set); the user installs the .NET 10 runtime.
@@ -27,4 +32,5 @@ if [ -d "$out/runtimes" ]; then
 fi
 
 chmod +x "$out/yappy-birthday" "$out/install-desktop.sh"
+: > "$out/.yappy-release"
 echo "published $out"

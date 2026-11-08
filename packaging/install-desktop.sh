@@ -13,8 +13,17 @@ case "${1:-}" in
         ;;
     "")
         mkdir -p "${target%/*}"
+        # Exec takes the folder inside a quoted argument (Desktop Entry spec): escape \ " ` $ with a backslash, then
+        # double %. Icon takes the raw path. Quoted patterns and replacements keep every character literal.
+        b='\' q='"' t='`' d='$' p='%'
+        exec_dir="${dir//"$b"/"$b$b"}"
+        exec_dir="${exec_dir//"$q"/"$b$q"}"
+        exec_dir="${exec_dir//"$t"/"$b$t"}"
+        exec_dir="${exec_dir//"$d"/"$b$d"}"
+        exec_dir="${exec_dir//"$p"/"$p$p"}"
         while IFS= read -r line || [ -n "$line" ]; do
             # The quoted replacement keeps a '&' in the folder name literal (bash 5.2 patsub_replacement).
+            line="${line//@APPDIR_EXEC@/"$exec_dir"}"
             printf '%s\n' "${line//@APPDIR@/"$dir"}"
         done < "$dir/yappy-birthday.desktop.in" > "$target"
         echo "$target"

@@ -26,6 +26,16 @@ public sealed class PublishedRelease : IDisposable
             ["MSBUILD_EXE_PATH"] = null,
         };
 
+        // Published twice into the same folder: the second run must accept and empty the first run's release.
+        var first = ShellRunner.Run(
+            "bash",
+            [Path.Combine(Repo, "packaging", "publish.sh"), OutDir],
+            cwd,
+            env,
+            TimeSpan.FromMinutes(5));
+        FirstExitCode = first.ExitCode;
+        FirstStderr = first.Stderr;
+
         var result = ShellRunner.Run(
             "bash",
             [Path.Combine(Repo, "packaging", "publish.sh"), OutDir],
@@ -39,6 +49,10 @@ public sealed class PublishedRelease : IDisposable
 
     public string Repo { get; }
     public string OutDir { get; }
+    public int FirstExitCode { get; }
+    public string FirstStderr { get; }
+
+    /// <summary>The second publish run's result; the release tests read its output.</summary>
     public int ExitCode { get; }
     public string Stdout { get; }
     public string Stderr { get; }
@@ -93,6 +107,45 @@ public class ReleaseTests(PublishedRelease release) : IClassFixture<PublishedRel
     {
         AssertPublished();
         Assert.Equal($"published {release.OutDir}", Lines(release.Stdout)[^1]);
+    }
+
+    [Fact]
+    public void PublishTwice_BothSucceed_MarkerWritten()
+    {
+        Assert.True(release.FirstExitCode == 0, $"first publish.sh exit {release.FirstExitCode}; stderr: {release.FirstStderr}");
+        AssertPublished();
+        AssertFile(".yappy-release");
+    }
+
+    [Fact]
+    public void Publish_RefusesForeignFolder_Exit2_KeepsFiles()
+    {
+        var foreign = release.NewTempDir("yappy-foreign-");
+        Directory.CreateDirectory(Path.Combine(foreign, "sub"));
+        var files = new[] { Path.Combine(foreign, "keep.txt"), Path.Combine(foreign, "sub", "nested.txt") };
+        foreach (var f in files)
+        {
+            File.WriteAllText(f, "keep");
+        }
+
+        var cwd = release.NewTempDir("yappy-foreign-cwd-");
+        var r = ShellRunner.Run(
+            "bash",
+            [Path.Combine(release.Repo, "packaging", "publish.sh"), foreign],
+            cwd,
+            new Dictionary<string, string?>(),
+            ShortTimeout);
+
+        Assert.True(r.ExitCode == 2, $"exit {r.ExitCode}; stdout: {r.Stdout}; stderr: {r.Stderr}");
+        Assert.Contains($"refusing to empty {foreign}: not a yappy release folder", r.Stderr);
+        foreach (var f in files)
+        {
+            Assert.True(File.Exists(f), $"{f} was deleted");
+        }
+
+        Assert.Equal(
+            new[] { "keep.txt", "sub" },
+            Directory.GetFileSystemEntries(foreign).Select(e => Path.GetFileName(e)).Order(StringComparer.Ordinal).ToArray());
     }
 
     [Fact]
@@ -274,6 +327,7 @@ public class ReleaseTests(PublishedRelease release) : IClassFixture<PublishedRel
 
         var text = File.ReadAllText(entry);
         Assert.DoesNotContain("@APPDIR@", text);
+        Assert.DoesNotContain("@APPDIR_EXEC@", text);
         var lines = Lines(text);
         foreach (var expected in new[]
                  {
@@ -289,17 +343,58 @@ public class ReleaseTests(PublishedRelease release) : IClassFixture<PublishedRel
             Assert.Contains(expected, lines);
         }
 
-        foreach (var key in new[] { "Exec=", "Icon=" })
-        {
-            var line = Assert.Single(lines, l => l.StartsWith(key, StringComparison.Ordinal));
-            var value = line[key.Length..];
-            Assert.True(Path.IsPathRooted(value), $"{key}{value} is not absolute");
-            Assert.True(File.Exists(value), $"{key}{value} does not exist");
-        }
+        AssertExecAndIcon(lines, release.OutDir, ExecEscape(release.OutDir));
 
         r = ShellRunner.Run("bash", [script, "--uninstall"], cwd, env, ShortTimeout);
         Assert.True(r.ExitCode == 0, $"exit {r.ExitCode}; stderr: {r.Stderr}");
         Assert.False(File.Exists(entry), $"{entry} still there");
         Assert.Empty(Directory.GetFileSystemEntries(apps));
+    }
+
+    /// <summary>
+    /// Desktop Entry spec escaping of a path inside a quoted Exec argument: \ " ` $ get a backslash, then % is doubled.
+    /// Used for temp parents (normally plain); the odd folder names below spell their expected form out literally.
+    /// </summary>
+    private static string ExecEscape(string path) =>
+        path.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("`", "\\`").Replace("$", "\\$").Replace("%", "%%");
+
+    private static void AssertExecAndIcon(string[] lines, string dir, string execDir)
+    {
+        var exec = Assert.Single(lines, l => l.StartsWith("Exec=", StringComparison.Ordinal));
+        Assert.Equal($"Exec=\"{execDir}/yappy-birthday\"", exec);
+        Assert.True(File.Exists(Path.Combine(dir, "yappy-birthday")), $"{dir}/yappy-birthday does not exist");
+
+        var icon = Assert.Single(lines, l => l.StartsWith("Icon=", StringComparison.Ordinal));
+        Assert.Equal($"Icon={dir}/yappy-birthday.png", icon);
+        Assert.True(File.Exists(icon["Icon=".Length..]), $"{icon} does not exist");
+    }
+
+    [Fact]
+    public void InstallDesktop_OddFolderName_ExecQuotedAndEscaped_IconRaw()
+    {
+        AssertPublished();
+
+        // A release folder whose name holds a space, %, $, ", ` and \.
+        const string leaf = "my games 100% $HOME \"q\" `b` \\s";
+        const string leafExec = "my games 100%% \\$HOME \\\"q\\\" \\`b\\` \\\\s";
+        var parent = release.NewTempDir("yappy-odd-");
+        var dir = Path.Combine(parent, leaf);
+        Directory.CreateDirectory(dir);
+        foreach (var name in new[] { "install-desktop.sh", "yappy-birthday.desktop.in", "yappy-birthday", "yappy-birthday.png" })
+        {
+            File.Copy(release.InOut(name), Path.Combine(dir, name));
+        }
+
+        var data = release.NewTempDir("yappy-xdg-data-");
+        var cwd = release.NewTempDir("yappy-install-cwd-");
+        var env = new Dictionary<string, string?> { ["XDG_DATA_HOME"] = data };
+        var entry = Path.Combine(data, "applications", "yappy-birthday.desktop");
+
+        var r = ShellRunner.Run("bash", [Path.Combine(dir, "install-desktop.sh")], cwd, env, ShortTimeout);
+        Assert.True(r.ExitCode == 0, $"exit {r.ExitCode}; stderr: {r.Stderr}");
+        Assert.True(File.Exists(entry), $"missing {entry}");
+
+        var lines = Lines(File.ReadAllText(entry));
+        AssertExecAndIcon(lines, dir, $"{ExecEscape(parent)}/{leafExec}");
     }
 }
