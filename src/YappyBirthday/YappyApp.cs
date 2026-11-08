@@ -1,6 +1,7 @@
 using Yak2D;
 using YappyBirthday.Audio;
 using YappyBirthday.Engine;
+using YappyBirthday.Graphics;
 using YappyBirthday.Scenes;
 
 namespace YappyBirthday;
@@ -23,6 +24,9 @@ public sealed class YappyApp : IApplication
     private ICamera2D _camera = null!;
     private ITexture _targetTexture = null!;
     private IFont _font = null!;
+    private IReadOnlyDictionary<string, BitmapFont> _fonts = null!;
+    private SpriteBatch _sprites = null!;
+    private Yak2DSpriteRenderer _renderer = null!;
 
     // Asset locations, relative to the current directory (Program.cs sets it to AppContext.BaseDirectory).
     // Shared with AssetPathTests, which checks them against the build output.
@@ -56,9 +60,12 @@ public sealed class YappyApp : IApplication
         _sound.Load("bbboys", AudioPath(Path.Combine("music", "bbboys.mp3")), loop: true, volume: 0.7f);
         _sound.Load("pop", AudioPath(Path.Combine("fx", "pop.wav")), loop: false, volume: 1.0f);
 
+        _fonts = GameFonts.Load(AppContext.BaseDirectory);
+        _sprites = new SpriteBatch(_fonts);
+
         _scenes = new SceneManager(
         [
-            new SmokeScene(_sound),
+            new SmokeScene(_sound, _sprites),
             new StartScene(),
             new GameScene(),
             new PartyScene(),
@@ -69,6 +76,8 @@ public sealed class YappyApp : IApplication
     {
         _targetTexture = services.Surfaces.LoadTexture(TargetTextureName, AssetSourceEnum.File);
         _font = services.Fonts.LoadFont(FontName, AssetSourceEnum.File);
+        _renderer = new Yak2DSpriteRenderer();
+        _renderer.LoadTextures(services.Surfaces, TextureFolderRoot);
         _stage = services.Stages.CreateDrawStage();
         // Virtual resolution 800x600, zoom 1: yak2d world/screen then matches the game's world pixels.
         _camera = services.Cameras.CreateCamera2D((uint)CoordinateHelper.Width, (uint)CoordinateHelper.Height, 1f);
@@ -117,6 +126,8 @@ public sealed class YappyApp : IApplication
         float timeSinceLastUpdateSeconds)
     {
         _scenes.Current.Draw(new SceneDrawContext(drawing, input, _stage, _targetTexture, _font, _sound));
+        // The scene's sprite and text requests, sorted and given unique depths, go out after it has drawn.
+        _renderer.Submit(drawing, _stage, _sprites.Flush());
     }
 
     public void Rendering(IRenderQueue queue, IRenderTarget windowRenderTarget)

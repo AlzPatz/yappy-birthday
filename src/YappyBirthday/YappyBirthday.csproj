@@ -30,6 +30,11 @@
     <None Include="..\..\yappybirthday.online\assets\fonts\**"
           Link="assets\fonts\bubblegum\%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
+    <!-- The font page pngs again, under the texture root, so the sprite layer loads them as textures
+         "fonts/<font>_<page>" (P2). Same source files, linked twice; nothing is duplicated in the repo. -->
+    <None Include="..\..\yappybirthday.online\assets\fonts\*.png"
+          Link="assets\textures\fonts\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

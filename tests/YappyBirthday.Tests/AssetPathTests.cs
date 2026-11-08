@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using YappyBirthday.Graphics;
 
 namespace YappyBirthday.Tests;
 
@@ -21,6 +22,29 @@ public class AssetPathTests
         var path = UnderBase(Path.Combine(YappyApp.TextureFolderRoot, YappyApp.TargetTextureName + ".png"));
 
         Assert.True(File.Exists(path), $"missing texture {path}");
+    }
+
+    [Fact]
+    public void EveryTableTexture_ExistsUnderTextureRoot()
+    {
+        // Yak2DSpriteRenderer loads each entry as Path.Combine(TextureFolderRootName, file + ".png"); font pages come
+        // from the csproj's extra assets/textures/fonts/ link, white/black pixels from assets/textures/system/.
+        var missing = TextureTable.Files.Keys
+            .Select(name => UnderBase(TextureTable.PathUnderRoot(YappyApp.TextureFolderRoot, name)))
+            .Where(path => !File.Exists(path))
+            .ToList();
+
+        Assert.Empty(missing);
+    }
+
+    [Fact]
+    public void EveryGameFont_FntExistsUnderOutput()
+    {
+        foreach (var (name, _) in GameFonts.All)
+        {
+            var path = UnderBase(GameFonts.FntRelativePath(name));
+            Assert.True(File.Exists(path), $"missing font {path}");
+        }
     }
 
     [Fact]
