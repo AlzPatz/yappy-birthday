@@ -46,8 +46,22 @@ public sealed class YappyApp : IApplication
     private static string AudioPath(string relative) =>
         Path.Combine(AppContext.BaseDirectory, "assets", "audio", relative);
 
-    public StartupConfig Configure() => new()
+    public StartupConfig Configure() => CreateStartupConfig();
+
+    // Static so StartupConfigTests can check it without a window.
+    public static StartupConfig CreateStartupConfig() => new()
     {
+        // Do not remove the update-period settings below. With UpdatePeriodType and
+        // FixedOrSmallestUpdateTimeStepInSeconds left at their C# defaults, yak2d calls Update with
+        // timeSinceLastUpdateSeconds = 0 every time (measured 2026-11-08). FixedStepClock.Advance(0) then
+        // returns 0 steps, so no scene logic runs and the tick counter (and frame capture) never moves.
+        // A fixed 1/60 s period gives dt = 1/60 per Update, which is exactly one FixedStepClock step.
+        UpdatePeriodType = UpdatePeriod.Fixed,
+        FixedOrSmallestUpdateTimeStepInSeconds = 1f / 60f,
+        ProcessFractionalUpdatesBeforeDraw = false,
+        RequireAtleastOneUpdatePerDraw = false,
+        SyncToVerticalBlank = true,
+        FpsCalculationUpdatePeriod = 1f,
         WindowTitle = "Yappy Birthday",
         // StartupConfig.WindowWidth/WindowHeight are int (CS0266 from the first check run).
         WindowWidth = (int)CoordinateHelper.Width,
