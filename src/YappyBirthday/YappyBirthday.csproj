@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>YappyBirthday</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Yak2D" Version="1.1.0" />
+    <PackageReference Include="JAJ.Packages.MiniAudioEx" Version="3.3.0" />
+  </ItemGroup>
+
+  <!--
+    Assets are linked from the legacy game folder into the build output (not duplicated in the repo).
+    Output layout: assets/audio/{fx,music}/..., assets/textures/..., assets/fonts/bubblegum/*.fnt|png.
+    The BubbleGum BMFont sizes are placed in their own folder so yak2d can load them as one font named "bubblegum".
+    "textures/system/explode_displace copy.png" has a space in its name and is unused, so it is excluded.
+  -->
+  <ItemGroup>
+    <None Include="..\..\yappybirthday.online\assets\audio\**"
+          Link="assets\audio\%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\yappybirthday.online\assets\textures\**"
+          Exclude="..\..\yappybirthday.online\assets\textures\system\explode_displace copy.png"
+          Link="assets\textures\%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\yappybirthday.online\assets\fonts\**"
+          Link="assets\fonts\bubblegum\%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
