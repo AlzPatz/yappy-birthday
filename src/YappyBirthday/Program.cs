@@ -1,4 +1,6 @@
-using Yak2D;
-using YappyBirthday;
+// yak2d resolves StartupConfig.TextureFolderRootName and FontFolder against the current directory,
+// so make that the output folder (where the csproj copies assets/) before anything else runs.
+// The folders stay relative: yak2d does path.Replace(".", "/") on File font paths, which would mangle "net10.0".
+Directory.SetCurrentDirectory(AppContext.BaseDirectory);
 
-Launcher.Run(new YappyApp());
+Yak2D.Launcher.Run(new YappyBirthday.YappyApp());

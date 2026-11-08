@@ -24,6 +24,15 @@ public sealed class YappyApp : IApplication
     private ITexture _targetTexture = null!;
     private IFont _font = null!;
 
+    // Asset locations, relative to the current directory (Program.cs sets it to AppContext.BaseDirectory).
+    // Shared with AssetPathTests, which checks them against the build output.
+    public const string TextureFolderRoot = "assets/textures";
+    public const string FontFolder = "assets/fonts";
+    public const string TargetTextureName = "target";
+    // yak2d's font base folder is everything before the last '/' of "<FontFolder>/<name>", and page pngs are
+    // loaded from there; the csproj puts the BubbleGum files in assets/fonts/bubblegum/, so the name needs the folder.
+    public const string FontName = "bubblegum/bubblegum";
+
     private static string AudioPath(string relative) =>
         Path.Combine(AppContext.BaseDirectory, "assets", "audio", relative);
 
@@ -34,8 +43,8 @@ public sealed class YappyApp : IApplication
         WindowWidth = (int)CoordinateHelper.Width,
         WindowHeight = (int)CoordinateHelper.Height,
         // Assets are linked into the output under assets/ by the csproj.
-        TextureFolderRootName = "assets/textures",
-        FontFolder = "assets/fonts",
+        TextureFolderRootName = TextureFolderRoot,
+        FontFolder = YappyApp.FontFolder,
     };
 
     public void OnStartup()
@@ -58,8 +67,8 @@ public sealed class YappyApp : IApplication
 
     public bool CreateResources(IServices services)
     {
-        _targetTexture = services.Surfaces.LoadTexture("target", AssetSourceEnum.File);
-        _font = services.Fonts.LoadFont("bubblegum", AssetSourceEnum.File);
+        _targetTexture = services.Surfaces.LoadTexture(TargetTextureName, AssetSourceEnum.File);
+        _font = services.Fonts.LoadFont(FontName, AssetSourceEnum.File);
         _stage = services.Stages.CreateDrawStage();
         // Virtual resolution 800x600, zoom 1: yak2d world/screen then matches the game's world pixels.
         _camera = services.Cameras.CreateCamera2D((uint)CoordinateHelper.Width, (uint)CoordinateHelper.Height, 1f);
