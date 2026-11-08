@@ -10,7 +10,7 @@ namespace YappyBirthday.Secret;
 /// offset size field
 ///  0      8   magic, ASCII "YAPPYMSG"
 ///  8      1   version, 1
-///  9      4   PBKDF2-SHA256 iterations, uint32 (the tool writes 600,000)
+///  9      4   PBKDF2-SHA256 iterations, uint32 (the tool writes 2,000,000)
 /// 13     16   salt, random per file
 /// 29     12   AES-GCM nonce, random per file
 /// 41     16   AES-GCM tag (128-bit)
@@ -38,7 +38,7 @@ public static class SecretMessageFile
     public const int TagLength = 16;
     public const int KeyLength = 32;
 
-    public const int DefaultIterations = 600000;
+    public const int DefaultIterations = 2000000;
     public const int MinIterations = 100000;
     public const int MaxIterations = 10000000;
 

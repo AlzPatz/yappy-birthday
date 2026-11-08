@@ -59,6 +59,7 @@ dotnet run --project tools/EncryptMessage -- --message-file <path|-> --code-file
 ```
 
 A short numeric code can be guessed offline from a public file, so this only keeps the message from casual reading.
+The tool writes 2,000,000 PBKDF2-SHA256 rounds, but a long random code is what protects the message.
 
 ## Differences from the original
 

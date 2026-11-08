@@ -7,7 +7,7 @@ namespace YappyBirthday.Tests;
 
 /// <summary>
 /// The encrypted message file format (P5b item 1). Codes and messages are made up. Iterations are the 100,000 minimum
-/// everywhere except the one 600,000 round trip, to keep the run short.
+/// everywhere except the 2,000,000 round trip and the 600,000 legacy-file and layout cases, to keep the run short.
 /// </summary>
 public class SecretMessageFileTests
 {
@@ -26,11 +26,31 @@ public class SecretMessageFileTests
     public void AesGcm_IsSupported() => Assert.True(AesGcm.IsSupported);
 
     [Fact]
-    public void RoundTrip_600000_IncludingNonAscii()
+    public void DefaultIterations_Is2000000() => Assert.Equal(2000000, SecretMessageFile.DefaultIterations);
+
+    [Fact]
+    public void RoundTrip_2000000_IncludingNonAscii()
     {
         foreach (var message in new[] { Message, NonAscii })
         {
             var file = SecretMessageFile.Encrypt(message, Code);
+            Assert.Equal(2000000u, BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(9, 4)));
+            var opened = Assert.IsType<SecretMessageFile.Opened>(SecretMessageFile.Open(file, Code));
+            Assert.Equal(message, opened.Message);
+            if (message == Message)
+            {
+                Assert.IsType<SecretMessageFile.WrongCode>(SecretMessageFile.Open(file, "4072"));
+            }
+        }
+    }
+
+    [Fact]
+    public void Legacy600000File_StillOpens()
+    {
+        // A file written before the default moved to 2,000,000: read with the count in its header.
+        foreach (var message in new[] { Message, NonAscii })
+        {
+            var file = Fixed(message, 600000);
             Assert.Equal(600000u, BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(9, 4)));
             var opened = Assert.IsType<SecretMessageFile.Opened>(SecretMessageFile.Open(file, Code));
             Assert.Equal(message, opened.Message);
