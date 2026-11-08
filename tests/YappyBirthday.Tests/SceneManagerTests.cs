@@ -93,9 +93,10 @@ public class SceneManagerTests
     {
         var sound = new SoundManager(new FakeSoundBackend());
         var sprites = new SpriteBatch(new Dictionary<string, BitmapFont>());
-        var list = YappyApp.CreateScenes(sound, sprites, new GameCamera(), new Random(1));
+        var list = YappyApp.CreateScenes(sound, sprites, new GameCamera(), new Random(1), includeDebugScenes: false);
 
-        Assert.Equal(new[] { "ClickToPlay", "Start", "Game", "Party", "Smoke" }, list.Select(s => s.Name));
+        Assert.Equal(new[] { "ClickToPlay", "Start", "Game", "Party" }, list.Select(s => s.Name));
+        Assert.DoesNotContain(list, s => s is SmokeScene);
 
         // The Game changes to the very PartyScene listed here (sceneGame.js:117).
         Assert.Same(list[3], Assert.IsType<GameScene>(list[2]).Party);
@@ -103,5 +104,37 @@ public class SceneManagerTests
         var scenes = new SceneManager(list);
         scenes.Start();
         Assert.Equal("ClickToPlay", scenes.Current.Name);
+    }
+
+    [Fact]
+    public void AppScenes_WithDebug_SmokeIsLast()
+    {
+        var sound = new SoundManager(new FakeSoundBackend());
+        var sprites = new SpriteBatch(new Dictionary<string, BitmapFont>());
+        var list = YappyApp.CreateScenes(sound, sprites, new GameCamera(), new Random(1), includeDebugScenes: true);
+
+        Assert.Equal(new[] { "ClickToPlay", "Start", "Game", "Party", "Smoke" }, list.Select(s => s.Name));
+        Assert.IsType<SmokeScene>(list[^1]);
+
+        var scenes = new SceneManager(list);
+        scenes.Start();
+        Assert.Equal("ClickToPlay", scenes.Current.Name);
+    }
+
+    [Fact]
+    public void HandleDebugKeys_CyclesOnlyWithDebugOn()
+    {
+        var log = new List<string>();
+        var scenes = new SceneManager([new RecordingScene("A", log), new RecordingScene("B", log), new RecordingScene("C", log)]);
+        scenes.Start();
+
+        YappyApp.HandleDebugKeys(debugEnabled: false, tabReleased: true, scenes);
+        Assert.Equal("A", scenes.Current.Name);
+
+        YappyApp.HandleDebugKeys(debugEnabled: true, tabReleased: false, scenes);
+        Assert.Equal("A", scenes.Current.Name);
+
+        YappyApp.HandleDebugKeys(debugEnabled: true, tabReleased: true, scenes);
+        Assert.Equal("B", scenes.Current.Name);
     }
 }

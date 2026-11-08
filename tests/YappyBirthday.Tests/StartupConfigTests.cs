@@ -38,7 +38,9 @@ public class StartupConfigTests
     {
         var config = YappyApp.CreateStartupConfig();
 
-        Assert.Equal("Yappy Birthday", config.WindowTitle);
+        // The original page title (index.html:3).
+        Assert.Equal("Yap-py Birthday!", config.WindowTitle);
+        Assert.Equal("Yap-py Birthday!", YappyApp.WindowTitle);
         Assert.Equal(800, (int)config.WindowWidth);
         Assert.Equal(600, (int)config.WindowHeight);
         Assert.Equal(YappyApp.TextureFolderRoot, config.TextureFolderRootName);

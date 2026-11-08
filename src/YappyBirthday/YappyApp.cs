@@ -9,8 +9,10 @@ namespace YappyBirthday;
 
 /// <summary>
 /// The yak2d application shell: 800×600 window and virtual resolution, black clear, a fixed 60 Hz logic step
-/// in the original update order (<see cref="GameLoop"/>), the last step's draw list redrawn every frame, Tab to
-/// cycle scenes (ClickToPlay → Start → Game → Party → Smoke → ClickToPlay). The app starts on ClickToPlay.
+/// in the original update order (<see cref="GameLoop"/>), the last step's draw list redrawn every frame. The scenes are
+/// ClickToPlay → Start → Game → Party and the app starts on ClickToPlay. Tab cycling and the debug Smoke scene exist
+/// only with <c>YAPPY_DEBUG=1</c> (<see cref="DebugSettings"/>). If the audio device can't start, the game runs
+/// silent (<see cref="SoundStartup"/>).
 /// </summary>
 public sealed class YappyApp : IApplication
 {
@@ -19,6 +21,9 @@ public sealed class YappyApp : IApplication
 
     private readonly GameCamera _gameCamera = new();
 
+    private readonly DebugSettings _debug = DebugSettings.FromEnvironment();
+
+    private SoundStartup _audio = null!;
     private SoundManager _sound = null!;
     private SceneManager _scenes = null!;
     private GameLoop _loop = null!;
@@ -43,6 +48,8 @@ public sealed class YappyApp : IApplication
     // yak2d's font base folder is everything before the last '/' of "<FontFolder>/<name>", and page pngs are
     // loaded from there; the csproj puts the BubbleGum files in assets/fonts/bubblegum/, so the name needs the folder.
     public const string FontName = "bubblegum/bubblegum";
+    // The original page title (index.html:3).
+    public const string WindowTitle = "Yap-py Birthday!";
 
     public StartupConfig Configure() => CreateStartupConfig();
 
@@ -60,7 +67,7 @@ public sealed class YappyApp : IApplication
         RequireAtleastOneUpdatePerDraw = false,
         SyncToVerticalBlank = true,
         FpsCalculationUpdatePeriod = 1f,
-        WindowTitle = "Yappy Birthday",
+        WindowTitle = YappyApp.WindowTitle,
         // StartupConfig.WindowWidth/WindowHeight are int (CS0266 from the first check run).
         WindowWidth = (int)CoordinateHelper.Width,
         WindowHeight = (int)CoordinateHelper.Height,
@@ -71,18 +78,19 @@ public sealed class YappyApp : IApplication
 
     public void OnStartup()
     {
-        MiniAudioBackend.InitializeContext();
+        // No audio device: one line on stderr and a silent backend for the session.
+        _audio = SoundStartup.Create(MiniAudioBackend.InitializeContext, () => new MiniAudioBackend(), Console.Error);
 
-        _sound = new SoundManager(new MiniAudioBackend());
-        // Every sound in game.js:58-79, with its loop flag and volume.
-        SoundTable.LoadAll(_sound, AppContext.BaseDirectory);
+        _sound = new SoundManager(_audio.Backend);
+        // Every sound in game.js:58-79, with its loop flag and volume; a file that fails is logged and skipped.
+        SoundTable.LoadAll(_sound, AppContext.BaseDirectory, Console.Error);
 
         _fonts = GameFonts.Load(AppContext.BaseDirectory);
         _sprites = new SpriteBatch(_fonts);
 
         // Unseeded, as Math.random was.
         _random = new Random();
-        _scenes = new SceneManager(CreateScenes(_sound, _sprites, _gameCamera, _random));
+        _scenes = new SceneManager(CreateScenes(_sound, _sprites, _gameCamera, _random, _debug.Enabled));
         var input = new StepInput(AutoclickSettings.FromEnvironment().Ticks, InputScriptSettings.FromEnvironment().Events);
         // While a listed tick awaits its read-back no step runs, so tick_N.png is step N's draw list.
         _loop = new GameLoop(
@@ -90,37 +98,55 @@ public sealed class YappyApp : IApplication
     }
 
     /// <summary>
-    /// The scenes in Tab order: ClickToPlay (first, so the app starts there), Start, Game, Party, then the P1/P2
-    /// debug scene Smoke (Tab only). The Party gets the real <see cref="FileCodeChecker"/> (P5b), which opens the
-    /// encrypted message at <see cref="FileCodeChecker.DefaultPath"/> or, without that file, a placeholder message.
+    /// The scenes in Tab order: ClickToPlay (first, so the app starts there), Start, Game, Party, and, only when
+    /// <paramref name="includeDebugScenes"/> (<c>YAPPY_DEBUG=1</c>), the P1/P2 debug scene Smoke last. The Party gets
+    /// the real <see cref="FileCodeChecker"/> (P5b), which opens the encrypted message at
+    /// <see cref="FileCodeChecker.DefaultPath"/> or, without that file, a placeholder message.
     /// </summary>
     public static IReadOnlyList<IScene> CreateScenes(
-        SoundManager sound, SpriteBatch sprites, GameCamera camera, Random random)
+        SoundManager sound, SpriteBatch sprites, GameCamera camera, Random random, bool includeDebugScenes)
     {
         var party = new PartyScene(sound, sprites, random, new FileCodeChecker(FileCodeChecker.DefaultPath));
         var game = new GameScene(camera, sound, sprites, random, party);
         var start = new StartScene(camera, sound, random, sprites, game);
-        return
-        [
+        var scenes = new List<IScene>
+        {
             new ClickToPlayScene(camera, start),
             start,
             game,
             party,
-            new SmokeScene(sound, sprites),
-        ];
+        };
+
+        if (includeDebugScenes)
+        {
+            scenes.Add(new SmokeScene(sound, sprites));
+        }
+
+        return scenes;
     }
 
-    // Pressed/held are wired once yak2d's member names for them are confirmed; only the release edges, the position
-    // and the over-window flag are fed today (YAPPY_INPUT_SCRIPT can script presses).
-    private static FrameInput SampleInput(IInput input) => new(
-        LeftPressed: false,
+    /// <summary>
+    /// One update's mouse input: every field comes from yak2d's per-update flags; <see cref="StepInput"/> latches the
+    /// edges between steps.
+    /// </summary>
+    public static FrameInput SampleInput(IInput input) => new(
+        LeftPressed: input.WasMousePressedThisFrame(MouseButton.Left),
         LeftReleased: input.WasMouseReleasedThisFrame(MouseButton.Left),
-        LeftHeld: false,
-        RightPressed: false,
+        LeftHeld: input.IsMouseCurrentlyPressed(MouseButton.Left),
+        RightPressed: input.WasMousePressedThisFrame(MouseButton.Right),
         RightReleased: input.WasMouseReleasedThisFrame(MouseButton.Right),
-        RightHeld: false,
+        RightHeld: input.IsMouseCurrentlyPressed(MouseButton.Right),
         MousePosition: input.MousePosition,
         MouseOverWindow: input.IsMouseOverWindow);
+
+    /// <summary>Debug keys: a Tab release cycles the scenes, only with <c>YAPPY_DEBUG=1</c>.</summary>
+    public static void HandleDebugKeys(bool debugEnabled, bool tabReleased, SceneManager scenes)
+    {
+        if (debugEnabled && tabReleased)
+        {
+            scenes.Cycle();
+        }
+    }
 
     public bool CreateResources(IServices services)
     {
@@ -147,17 +173,14 @@ public sealed class YappyApp : IApplication
 
     public bool Update(IServices services, float timeSinceLastUpdateSeconds)
     {
-        // MiniAudioEx requires AudioContext.Update() every frame.
-        MiniAudioBackend.UpdateContext();
+        // MiniAudioEx requires AudioContext.Update() every frame (skipped when the device didn't start).
+        _audio.Update(MiniAudioBackend.UpdateContext);
 
         // Whole fixed steps in the original order (logicObject.js:22-25); see GameLoop.
         _loop.Frame(timeSinceLastUpdateSeconds, SampleInput(services.Input));
 
-        // Debug: cycle scenes.
-        if (services.Input.WasKeyReleasedThisFrame(KeyCode.Tab))
-        {
-            _scenes.Cycle();
-        }
+        // Debug: cycle scenes (YAPPY_DEBUG=1 only).
+        HandleDebugKeys(_debug.Enabled, services.Input.WasKeyReleasedThisFrame(KeyCode.Tab), _scenes);
 
         // False ends the yak2d loop: only once the last capture is written and YAPPY_SHOT_EXIT=1.
         return !_capture.ExitRequested;
@@ -193,6 +216,6 @@ public sealed class YappyApp : IApplication
 
     public void Shutdown()
     {
-        MiniAudioBackend.DeinitializeContext();
+        _audio.Shutdown(MiniAudioBackend.DeinitializeContext);
     }
 }

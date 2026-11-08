@@ -50,4 +50,24 @@ public static class SoundTable
             sound.Load(e.Name, path, e.Loop, e.Volume);
         }
     }
+
+    /// <summary>
+    /// Loads every entry from under <paramref name="baseDirectory"/>; a sound whose load throws (missing or
+    /// undecodable file) gets one line in <paramref name="log"/> and is skipped, so later calls on it do nothing.
+    /// </summary>
+    public static void LoadAll(SoundManager sound, string baseDirectory, TextWriter log)
+    {
+        foreach (var e in Entries)
+        {
+            var path = Path.Combine(baseDirectory, PathUnderOutput(e.File).Replace('/', Path.DirectorySeparatorChar));
+            try
+            {
+                sound.Load(e.Name, path, e.Loop, e.Volume);
+            }
+            catch (Exception ex)
+            {
+                log.WriteLine("audio load failed: " + e.Name + " (" + path + "): " + ex.GetType().Name + ": " + ex.Message);
+            }
+        }
+    }
 }
