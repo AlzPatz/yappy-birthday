@@ -54,4 +54,23 @@ public sealed record WindowLayout(int WindowWidth, int WindowHeight, int X, int 
         Math.Max(1, (int)Math.Floor(Math.Min(
             usableW / (double)GameWidth,
             (usableH - TitleBarAllowance) / (double)GameHeight)));
+
+    /// <summary>
+    /// The intersection of a display's usable area with its full bounds (both X, Y, W, H), or the display bounds when
+    /// they don't intersect. Under X11 the usable area is the _NET_WORKAREA, which can span every monitor (714ed7ff).
+    /// </summary>
+    public static (int X, int Y, int W, int H) ClampToDisplay(
+        (int X, int Y, int W, int H) usable, (int X, int Y, int W, int H) display)
+    {
+        var left = Math.Max(usable.X, display.X);
+        var top = Math.Max(usable.Y, display.Y);
+        var right = Math.Min((long)usable.X + usable.W, (long)display.X + display.W);
+        var bottom = Math.Min((long)usable.Y + usable.H, (long)display.Y + display.H);
+        if (right <= left || bottom <= top)
+        {
+            return display;
+        }
+
+        return (left, top, (int)(right - left), (int)(bottom - top));
+    }
 }

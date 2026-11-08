@@ -5,7 +5,7 @@ using YappyBirthday.Graphics;
 namespace YappyBirthday.Tests;
 
 /// <summary>
-/// Yak2D 1.2.0 loads images with StbImageSharp, and ImageSharp is gone from the tree (ticket e5295fec).
+/// Yak2D 1.2.1 loads images with StbImageSharp, and ImageSharp is gone from the tree (ticket e5295fec).
 /// The decode tests read real texture bytes from the build output's asset layout; no GPU is needed.
 /// </summary>
 public class ImageLoaderTests
@@ -29,12 +29,12 @@ public class ImageLoaderTests
     }
 
     [Fact]
-    public void AppProjectAssets_PinYak2D120_AndHoldNoImageSharp()
+    public void AppProjectAssets_PinYak2D121_AndHoldNoImageSharp()
     {
         var libraries = ReadLibraries(Path.Combine(RepoRoot(), "src", "YappyBirthday", "obj", "project.assets.json"));
 
-        Assert.Contains("Yak2D/1.2.0", libraries);
-        Assert.DoesNotContain(libraries, l => l.StartsWith("Yak2D/", StringComparison.OrdinalIgnoreCase) && l != "Yak2D/1.2.0");
+        Assert.Contains("Yak2D/1.2.1", libraries);
+        Assert.DoesNotContain(libraries, l => l.StartsWith("Yak2D/", StringComparison.OrdinalIgnoreCase) && l != "Yak2D/1.2.1");
         Assert.Contains(libraries, l => l.StartsWith("StbImageSharp/", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(libraries, IsImageSharp);
     }
@@ -44,7 +44,7 @@ public class ImageLoaderTests
     {
         var libraries = ReadLibraries(Path.Combine(RepoRoot(), "tests", "YappyBirthday.Tests", "obj", "project.assets.json"));
 
-        Assert.Contains("Yak2D/1.2.0", libraries);
+        Assert.Contains("Yak2D/1.2.1", libraries);
         Assert.DoesNotContain(libraries, IsImageSharp);
     }
 

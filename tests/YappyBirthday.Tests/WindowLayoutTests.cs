@@ -104,6 +104,33 @@ public class WindowLayoutTests
         Assert.Equal(expected, WindowLayout.DefaultScale(usableW, usableH));
     }
 
+    [Theory]
+    // X11 _NET_WORKAREA spanning a 3440-wide and a 3840-wide monitor; the window is on the 4K one.
+    [InlineData(0, 0, 7280, 2160, 3440, 0, 3840, 2160, 3440, 0, 3840, 2160)]
+    // A 32 px top panel on a single 4K monitor: the usable area is already inside the display.
+    [InlineData(0, 32, 3840, 2128, 0, 0, 3840, 2160, 0, 32, 3840, 2128)]
+    // No overlap at all: fall back to the display bounds.
+    [InlineData(5000, 0, 1000, 1000, 0, 0, 1920, 1080, 0, 0, 1920, 1080)]
+    // Touching edges only (empty intersection): the display bounds.
+    [InlineData(1920, 0, 1000, 1080, 0, 0, 1920, 1080, 0, 0, 1920, 1080)]
+    public void ClampToDisplay_IntersectsUsableWithDisplay_ElseDisplay(
+        int ux, int uy, int uw, int uh, int dx, int dy, int dw, int dh, int ex, int ey, int ew, int eh)
+    {
+        Assert.Equal((ex, ey, ew, eh), WindowLayout.ClampToDisplay((ux, uy, uw, uh), (dx, dy, dw, dh)));
+    }
+
+    [Fact]
+    public void DefaultScale_OfClampedUsable_WhyTheClampMatters()
+    {
+        var clamped = WindowLayout.ClampToDisplay((0, 0, 7280, 2160), (3440, 0, 3840, 2160));
+        Assert.Equal(3, WindowLayout.DefaultScale(clamped.W, clamped.H));
+
+        // Unclamped, this wide union is height-bound and happens to give 3 too...
+        Assert.Equal(3, WindowLayout.DefaultScale(7280, 2160));
+        // ...but a union that also spans monitors vertically gives 5 (4000x3000), the playtest crash.
+        Assert.Equal(5, WindowLayout.DefaultScale(7280, 3064));
+    }
+
     [Fact]
     public void TitleBarAllowance_Is64()
     {

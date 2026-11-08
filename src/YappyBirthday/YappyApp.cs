@@ -251,7 +251,7 @@ public sealed class YappyApp : IApplication
 
     /// <summary>
     /// The usable area (logical px) of the monitor holding the window's centre, else display 0, from SDL (yak2d has no
-    /// monitor API). The only Silk.NET call in the app; called only from <see cref="CreateResources"/>, after the
+    /// monitor API), clamped to that monitor's bounds by <see cref="WindowLayout.ClampToDisplay"/>. The only Silk.NET call in the app; called only from <see cref="CreateResources"/>, after the
     /// window exists. Any failure or exception gives null.
     /// </summary>
     private static (int X, int Y, int W, int H)? UsableBoundsForWindow(int windowX, int windowY, int windowW, int windowH)
@@ -286,7 +286,16 @@ public sealed class YappyApp : IApplication
                 return null;
             }
 
-            return (usable.Origin.X, usable.Origin.Y, usable.Size.X, usable.Size.Y);
+            var bounds = default(global::Silk.NET.Maths.Rectangle<int>);
+            if (sdl.GetDisplayBounds(chosen, ref bounds) != 0)
+            {
+                return null;
+            }
+
+            // Under X11 the usable area can span every monitor; keep only the chosen display's part of it.
+            return WindowLayout.ClampToDisplay(
+                (usable.Origin.X, usable.Origin.Y, usable.Size.X, usable.Size.Y),
+                (bounds.Origin.X, bounds.Origin.Y, bounds.Size.X, bounds.Size.Y));
         }
         catch
         {

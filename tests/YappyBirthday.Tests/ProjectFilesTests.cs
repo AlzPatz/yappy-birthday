@@ -55,6 +55,14 @@ public class ProjectFilesTests
     }
 
     [Fact]
+    public void AppProject_PinsYak2D121()
+    {
+        // 1.2.1 (yak2d 399f067) stops a resize disposing the swapchain framebuffer (714ed7ff).
+        var text = File.ReadAllText(Path.Combine(RepoRoot.Find(), "src", "YappyBirthday", "YappyBirthday.csproj"));
+        Assert.Contains("<PackageReference Include=\"Yak2D\" Version=\"1.2.1\" />", text);
+    }
+
+    [Fact]
     public void Readme_HoldsCommandsAndEveryYappySwitch()
     {
         var root = RepoRoot.Find();
