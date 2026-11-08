@@ -4,8 +4,10 @@ using YappyBirthday.Tools;
 namespace YappyBirthday.Engine;
 
 /// <summary>
-/// What one engine frame reports for the mouse: this frame's edges, the held state, the window position and whether
-/// the mouse is over the window (<c>input.inputMouse_isOverCanvas</c>, <c>superbrown.js:161</c>).
+/// What one engine frame reports for the mouse: this frame's edges, the held state, the position in game pixels (the
+/// real mouse is mapped from window pixels through <see cref="WindowLayout"/> before it reaches the scenes; 800×600,
+/// top-left origin) and whether the mouse is over the game picture (<c>input.inputMouse_isOverCanvas</c>,
+/// <c>superbrown.js:161</c>; false in the letterbox bars).
 /// </summary>
 public readonly record struct FrameInput(
     bool LeftPressed,
@@ -19,8 +21,9 @@ public readonly record struct FrameInput(
 
 /// <summary>
 /// The input one fixed step sees. In the JS the pressed/released flags live for exactly one update
-/// (<c>input.js:12, 139-152, 212</c>); here they live for one step. <see cref="MousePosition"/> is in window pixels;
-/// world and GUI positions go through <see cref="CoordinateHelper"/>.
+/// (<c>input.js:12, 139-152, 212</c>); here they live for one step. <see cref="MousePosition"/> is in game pixels (the
+/// real mouse is mapped from window pixels through <see cref="WindowLayout"/> before it reaches the scenes; 800×600,
+/// top-left origin); world and GUI positions go through <see cref="CoordinateHelper"/>.
 /// </summary>
 public readonly record struct StepInputState(
     bool LeftPressed,
@@ -44,7 +47,7 @@ public readonly record struct StepInputState(
 /// </summary>
 public sealed class StepInput
 {
-    /// <summary>Where a scripted click is released: the window centre, in window pixels.</summary>
+    /// <summary>Where a scripted click is released: the picture centre, in game pixels (800×600, top-left origin).</summary>
     public static readonly Vector2 AutoclickPosition = new(400f, 300f);
 
     private readonly HashSet<int> _autoclick;

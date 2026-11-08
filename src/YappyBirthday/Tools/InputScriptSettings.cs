@@ -14,14 +14,14 @@ public enum InputScriptKind
 
 /// <summary>
 /// One scripted input event on fixed step <paramref name="Tick"/> (numbered as GameLoop, CaptureSettings and
-/// AutoclickSettings count). <paramref name="Position"/> is in window pixels (top-left origin) and only used by
+/// AutoclickSettings count). <paramref name="Position"/> is in game pixels (800×600, top-left origin) and only used by
 /// <see cref="InputScriptKind.Move"/>.
 /// </summary>
 public readonly record struct InputScriptEvent(int Tick, InputScriptKind Kind, Vector2 Position);
 
 /// <summary>
 /// A scripted input track from the environment: YAPPY_INPUT_SCRIPT, comma-separated <c>tick:kind</c> entries with kind
-/// <c>press</c>, <c>release</c> (left button) or <c>move=X/Y</c> (window px, top-left), e.g.
+/// <c>press</c>, <c>release</c> (left button) or <c>move=X/Y</c> (game px, top-left), e.g.
 /// <c>791:move=780/270,800:press,860:release</c>. Blank entries, a non-integer or negative tick, an unknown kind or a
 /// malformed move are ignored. Events are ordered by tick; events on the same tick keep their listed order. Unset or
 /// blank means no script. YAPPY_AUTOCLICK_TICKS (<see cref="AutoclickSettings"/>) is separate and unchanged.

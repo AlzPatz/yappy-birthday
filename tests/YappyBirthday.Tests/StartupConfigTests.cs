@@ -43,6 +43,8 @@ public class StartupConfigTests
         Assert.Equal("Yap-py Birthday!", YappyApp.WindowTitle);
         Assert.Equal(800, (int)config.WindowWidth);
         Assert.Equal(600, (int)config.WindowHeight);
+        // Resizable (6a78f16a); the start size stays 800x600 and the default size is applied after start.
+        Assert.True(config.WindowIsResizable);
         Assert.Equal(YappyApp.TextureFolderRoot, config.TextureFolderRootName);
         Assert.Equal(YappyApp.FontFolder, config.FontFolder);
     }

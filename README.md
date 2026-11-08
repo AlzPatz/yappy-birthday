@@ -45,6 +45,8 @@ entry is per user (no root). The release folder can be copied anywhere; run `ins
 - Hit 12 presents in 99 seconds.
 - Click the buttons.
 - The keypad takes a code.
+- F11 or Alt+Enter toggles borderless fullscreen; Esc leaves it. The window can be resized; the picture keeps 4:3 with
+  black bars.
 
 ## The secret message
 
@@ -91,7 +93,10 @@ Environment variables, read at startup:
 - `YAPPY_SHOT_TICKS`: comma-separated fixed-step ticks to capture (bad entries ignored, sorted ascending).
 - `YAPPY_SHOT_EXIT=1`: exit after the last capture.
 - `YAPPY_INPUT_SCRIPT`: a scripted input track of comma-separated `tick:press|release|move=X/Y` entries (left button;
-  move in window pixels from the top left), e.g. `791:move=780/270,800:press,860:release`.
+  move in game pixels from the top left), e.g. `791:move=780/270,800:press,860:release`.
+
+When any of `YAPPY_SHOT_DIR`, `YAPPY_SHOT_TICKS`, `YAPPY_SHOT_EXIT`, `YAPPY_INPUT_SCRIPT` or `YAPPY_AUTOCLICK_TICKS` is
+set, the window stays 800×600 and the fullscreen keys are off.
 
 ## Repository layout
 

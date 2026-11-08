@@ -122,15 +122,17 @@ public sealed class Superbrown(ArrowManager arrows, SoundManager sound)
 
                 DrawArmsAndBow(draw, Angle, DrawPercentage, true);
 
-                // Release is checked before press (superbrown.js:125-135).
-                if (IsDrawing && input.LeftReleased)
+                // Release is checked before press (superbrown.js:125-135). The MouseOverWindow gate is the port's
+                // bar-click rule (6a78f16a: clicks in the letterbox bars are ignored), not in superbrown.js, so a press
+                // or release on a black bar neither draws nor fires the bow.
+                if (IsDrawing && input.LeftReleased && input.MouseOverWindow)
                 {
                     State = SuperbrownState.Firing;
                     _firstFireFrame = true;
                     _waitCount = 0.0;
                 }
 
-                if (!IsDrawing && input.LeftPressed)
+                if (!IsDrawing && input.LeftPressed && input.MouseOverWindow)
                 {
                     IsDrawing = true;
                     DrawCount = 0.0;

@@ -12,7 +12,8 @@ namespace YappyBirthday.Engine;
 /// <list type="bullet">
 /// <item><b>Game world</b>: centre origin, y up, pixels (camera at the origin, zoom 1).</item>
 /// <item><b>Game GUI</b>: top-left origin, y down, pixels (<c>graphics.js:1013-1015</c>).</item>
-/// <item><b>Mouse / window</b>: top-left origin, y down, window pixels.</item>
+/// <item><b>Mouse</b>: top-left origin, y down, game pixels (the real mouse is mapped from window pixels through
+/// <see cref="WindowLayout"/> before it reaches the scenes; 800×600).</item>
 /// <item><b>yak2d world/screen</b>: centre origin, y up, virtual-resolution units (800×600 here).</item>
 /// </list>
 /// </remarks>
@@ -49,24 +50,28 @@ public static class CoordinateHelper
     // ---- mouse <-> game world / GUI ---------------------------------------------------------
 
     /// <summary>
-    /// Mouse window pixels to game world: mx − 400, 300 − my
+    /// Mouse game pixels (the real mouse is mapped from window pixels through <see cref="WindowLayout"/> before it
+    /// reaches the scenes; 800×600, top-left origin) to game world: mx − 400, 300 − my
     /// (<c>superbrown.js:162-163</c>, <c>keypad.js:65-66</c>, zoom 1, camera at the origin).
     /// </summary>
     public static Vector2 MouseToWorld(float mx, float my) => new(mx - HalfWidth, HalfHeight - my);
 
     public static Vector2 MouseToWorld(Vector2 mouse) => MouseToWorld(mouse.X, mouse.Y);
 
-    /// <summary>Game world to mouse window pixels: wx + 400, 300 − wy.</summary>
+    /// <summary>Game world to mouse game pixels: wx + 400, 300 − wy.</summary>
     public static Vector2 WorldToMouse(float wx, float wy) => new(wx + HalfWidth, HalfHeight - wy);
 
     public static Vector2 WorldToMouse(Vector2 world) => WorldToMouse(world.X, world.Y);
 
-    /// <summary>Mouse window pixels to game GUI: identity (both top-left, y down, 800×600).</summary>
+    /// <summary>
+    /// Mouse game pixels (the real mouse is mapped from window pixels through <see cref="WindowLayout"/> before it
+    /// reaches the scenes; 800×600, top-left origin) to game GUI: identity (both top-left, y down, 800×600).
+    /// </summary>
     public static Vector2 MouseToGui(float mx, float my) => new(mx, my);
 
     public static Vector2 MouseToGui(Vector2 mouse) => MouseToGui(mouse.X, mouse.Y);
 
-    /// <summary>Game GUI to mouse window pixels: identity.</summary>
+    /// <summary>Game GUI to mouse game pixels: identity.</summary>
     public static Vector2 GuiToMouse(float gx, float gy) => new(gx, gy);
 
     public static Vector2 GuiToMouse(Vector2 gui) => GuiToMouse(gui.X, gui.Y);

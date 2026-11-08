@@ -8,11 +8,16 @@ using YappyBirthday.Tools;
 namespace YappyBirthday;
 
 /// <summary>
-/// The yak2d application shell: 800×600 window and virtual resolution, black clear, a fixed 60 Hz logic step
+/// The yak2d application shell: 800×600 virtual resolution, black clear, a fixed 60 Hz logic step
 /// in the original update order (<see cref="GameLoop"/>), the last step's draw list redrawn every frame. The scenes are
 /// ClickToPlay → Start → Game → Party and the app starts on ClickToPlay. Tab cycling and the debug Smoke scene exist
 /// only with <c>YAPPY_DEBUG=1</c> (<see cref="DebugSettings"/>). If the audio device can't start, the game runs
 /// silent (<see cref="SoundStartup"/>).
+/// The window is resizable and the 800×600 picture is scaled into it "sharp bilinear", keeping 4:3 with black bars
+/// (<see cref="WindowLayout"/>). F11 or Alt+Enter toggles borderless fullscreen and Esc leaves it
+/// (<see cref="NextDisplayState"/>). At start the window grows to the largest whole multiple of 800×600 that fits the
+/// monitor's usable area. In a check run (<see cref="WindowSettings.CheckMode"/>) the window stays 800×600 and the
+/// fullscreen keys are off. Nothing is remembered between runs.
 /// </summary>
 public sealed class YappyApp : IApplication
 {
@@ -22,6 +27,7 @@ public sealed class YappyApp : IApplication
     private readonly GameCamera _gameCamera = new();
 
     private readonly DebugSettings _debug = DebugSettings.FromEnvironment();
+    private readonly WindowSettings _window = WindowSettings.FromEnvironment();
 
     private SoundStartup _audio = null!;
     private SoundManager _sound = null!;
@@ -35,8 +41,17 @@ public sealed class YappyApp : IApplication
     private IReadOnlyDictionary<string, BitmapFont> _fonts = null!;
     private SpriteBatch _sprites = null!;
     private Yak2DSpriteRenderer _renderer = null!;
-    // The scene is drawn here at 800x600, then copied 1:1 to the window, so frames can be read back for capture.
+    // The scene is drawn here at 800x600 (Point sampler) and capture reads it back from here. It is then copied
+    // nearest-pixel into _prescaled (800N x 600N, Linear sampler), and _prescaled is copied bilinear into the centred
+    // 4:3 _letterbox viewport of the window: "sharp bilinear". The sampler used by a Copy is the source's.
     private IRenderTarget _offscreen = null!;
+    private IRenderTarget _prescaled = null!;
+    private IViewport _letterbox = null!;
+    private WindowLayout _layout = WindowLayout.Fit((int)CoordinateHelper.Width, (int)CoordinateHelper.Height);
+    // Set when the swapchain is re-created (or resources are made), so PreDrawing rebuilds the viewport.
+    private bool _layoutStale;
+    // The default size is applied once; a repeated CreateResources must not undo a size the user has chosen since.
+    private bool _defaultSizeApplied;
     // GameLoop.Tick counts completed fixed steps; tick N is the state after N steps (tick 60 = one second of logic).
     private readonly FrameCapture _capture = new(CaptureSettings.FromEnvironment());
 
@@ -71,6 +86,8 @@ public sealed class YappyApp : IApplication
         // StartupConfig.WindowWidth/WindowHeight are int (CS0266 from the first check run).
         WindowWidth = (int)CoordinateHelper.Width,
         WindowHeight = (int)CoordinateHelper.Height,
+        // The start size stays 800x600; CreateResources grows it to the default size outside check runs.
+        WindowIsResizable = true,
         // Assets are linked into the output under assets/ by the csproj.
         TextureFolderRootName = TextureFolderRoot,
         FontFolder = YappyApp.FontFolder,
@@ -126,18 +143,50 @@ public sealed class YappyApp : IApplication
     }
 
     /// <summary>
-    /// One update's mouse input: every field comes from yak2d's per-update flags; <see cref="StepInput"/> latches the
-    /// edges between steps.
+    /// One update's mouse input: every button field comes from yak2d's per-update flags; <see cref="StepInput"/>
+    /// latches the edges between steps. The real mouse is mapped from window pixels to game pixels through the
+    /// letterbox (<see cref="WindowLayout.WindowToGame"/>); a pointer in a black bar is "not over the window" (not
+    /// clamped, 6a78f16a), so a click there is ignored like a click outside the window.
     /// </summary>
-    public static FrameInput SampleInput(IInput input) => new(
-        LeftPressed: input.WasMousePressedThisFrame(MouseButton.Left),
-        LeftReleased: input.WasMouseReleasedThisFrame(MouseButton.Left),
-        LeftHeld: input.IsMouseCurrentlyPressed(MouseButton.Left),
-        RightPressed: input.WasMousePressedThisFrame(MouseButton.Right),
-        RightReleased: input.WasMouseReleasedThisFrame(MouseButton.Right),
-        RightHeld: input.IsMouseCurrentlyPressed(MouseButton.Right),
-        MousePosition: input.MousePosition,
-        MouseOverWindow: input.IsMouseOverWindow);
+    public static FrameInput SampleInput(IInput input, WindowLayout layout)
+    {
+        var (game, inside) = layout.WindowToGame(input.MousePosition);
+        return new FrameInput(
+            LeftPressed: input.WasMousePressedThisFrame(MouseButton.Left),
+            LeftReleased: input.WasMouseReleasedThisFrame(MouseButton.Left),
+            LeftHeld: input.IsMouseCurrentlyPressed(MouseButton.Left),
+            RightPressed: input.WasMousePressedThisFrame(MouseButton.Right),
+            RightReleased: input.WasMouseReleasedThisFrame(MouseButton.Right),
+            RightHeld: input.IsMouseCurrentlyPressed(MouseButton.Right),
+            MousePosition: game,
+            MouseOverWindow: input.IsMouseOverWindow && inside);
+    }
+
+    /// <summary>
+    /// The fullscreen keys (6a78f16a): F11 released, or Enter released while either Alt is held, toggles between
+    /// borderless fullscreen and <see cref="DisplayState.Normal"/>; Esc released in borderless fullscreen goes back to
+    /// Normal. Anything else, or a check run, gives null (no change). Exclusive fullscreen is never chosen.
+    /// </summary>
+    public static DisplayState? NextDisplayState(
+        DisplayState current, bool f11Released, bool enterReleased, bool altHeld, bool escReleased, bool checkMode)
+    {
+        if (checkMode)
+        {
+            return null;
+        }
+
+        if (f11Released || (enterReleased && altHeld))
+        {
+            return current == DisplayState.BorderlessFullScreen ? DisplayState.Normal : DisplayState.BorderlessFullScreen;
+        }
+
+        if (escReleased && current == DisplayState.BorderlessFullScreen)
+        {
+            return DisplayState.Normal;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Debug keys: a Tab release cycles the scenes, only with <c>YAPPY_DEBUG=1</c>. The skip is a hard audio cut:
@@ -163,7 +212,34 @@ public sealed class YappyApp : IApplication
         _camera = services.Cameras.CreateCamera2D((uint)CoordinateHelper.Width, (uint)CoordinateHelper.Height, 1f);
         _offscreen = services.Surfaces.CreateRenderTarget(
             (uint)CoordinateHelper.Width, (uint)CoordinateHelper.Height, false, SamplerType.Point, 1);
+        _prescaled = services.Surfaces.CreateRenderTarget(
+            (uint)_layout.IntermediateWidth, (uint)_layout.IntermediateHeight, false, SamplerType.Linear, 1);
+        _letterbox = services.Stages.CreateViewport((uint)_layout.X, (uint)_layout.Y, (uint)_layout.W, (uint)_layout.H);
+        _layoutStale = true;
         _capture.CreateResources(services);
+
+        // Default size: the largest whole multiple of 800x600 that fits the monitor's usable area, once, never in a
+        // check run. If the monitor can't be queried the window stays 800x600. Nothing is written to disk.
+        if (!_window.CheckMode && !_defaultSizeApplied)
+        {
+            _defaultSizeApplied = true;
+            var display = services.Display;
+            var bounds = UsableBoundsForWindow(
+                display.WindowPositionX,
+                display.WindowPositionY,
+                (int)display.WindowResolutionWidth,
+                (int)display.WindowResolutionHeight);
+            if (bounds is { } b)
+            {
+                var n = WindowLayout.DefaultScale(b.W, b.H);
+                var w = (int)CoordinateHelper.Width * n;
+                var h = (int)CoordinateHelper.Height * n;
+                display.SetWindowResolution((uint)w, (uint)h);
+                // Under Wayland the compositor may ignore the position.
+                display.WindowPositionX = b.X + ((b.W - w) / 2);
+                display.WindowPositionY = b.Y + ((b.H - h) / 2);
+            }
+        }
 
         if (!_scenes.Started)
         {
@@ -173,7 +249,59 @@ public sealed class YappyApp : IApplication
         return true;
     }
 
-    public void ProcessMessage(FrameworkMessage msg, IServices services) { }
+    /// <summary>
+    /// The usable area (logical px) of the monitor holding the window's centre, else display 0, from SDL (yak2d has no
+    /// monitor API). The only Silk.NET call in the app; called only from <see cref="CreateResources"/>, after the
+    /// window exists. Any failure or exception gives null.
+    /// </summary>
+    private static (int X, int Y, int W, int H)? UsableBoundsForWindow(int windowX, int windowY, int windowW, int windowH)
+    {
+        try
+        {
+            var sdl = global::Silk.NET.SDL.SdlProvider.SDL.Value;
+            var count = sdl.GetNumVideoDisplays();
+            if (count < 1)
+            {
+                return null;
+            }
+
+            var cx = windowX + (windowW / 2);
+            var cy = windowY + (windowH / 2);
+            var chosen = 0;
+            for (var i = 0; i < count; i++)
+            {
+                var rect = default(global::Silk.NET.Maths.Rectangle<int>);
+                if (sdl.GetDisplayBounds(i, ref rect) == 0
+                    && cx >= rect.Origin.X && cx < rect.Origin.X + rect.Size.X
+                    && cy >= rect.Origin.Y && cy < rect.Origin.Y + rect.Size.Y)
+                {
+                    chosen = i;
+                    break;
+                }
+            }
+
+            var usable = default(global::Silk.NET.Maths.Rectangle<int>);
+            if (sdl.GetDisplayUsableBounds(chosen, ref usable) != 0)
+            {
+                return null;
+            }
+
+            return (usable.Origin.X, usable.Origin.Y, usable.Size.X, usable.Size.Y);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public void ProcessMessage(FrameworkMessage msg, IServices services)
+    {
+        // yak2d resizes the swapchain itself after a resize or display-state change; rebuild the letterbox for it.
+        if (msg == FrameworkMessage.SwapChainFramebufferReCreated)
+        {
+            _layoutStale = true;
+        }
+    }
 
     public bool Update(IServices services, float timeSinceLastUpdateSeconds)
     {
@@ -181,18 +309,54 @@ public sealed class YappyApp : IApplication
         _audio.Update(MiniAudioBackend.UpdateContext);
 
         // Whole fixed steps in the original order (logicObject.js:22-25); see GameLoop.
-        _loop.Frame(timeSinceLastUpdateSeconds, SampleInput(services.Input));
+        _loop.Frame(timeSinceLastUpdateSeconds, SampleInput(services.Input, _layout));
 
         // Debug: cycle scenes (YAPPY_DEBUG=1 only).
         HandleDebugKeys(_debug.Enabled, services.Input.WasKeyReleasedThisFrame(KeyCode.Tab), _scenes, _sound);
+
+        // F11 / Alt+Enter / Esc: borderless fullscreen (off in check runs).
+        var input = services.Input;
+        var next = NextDisplayState(
+            services.Display.DisplayState,
+            input.WasKeyReleasedThisFrame(KeyCode.F11),
+            input.WasKeyReleasedThisFrame(KeyCode.Enter),
+            input.IsKeyCurrentlyPressed(KeyCode.AltLeft) || input.IsKeyCurrentlyPressed(KeyCode.AltRight),
+            input.WasKeyReleasedThisFrame(KeyCode.Escape),
+            _window.CheckMode);
+        if (next is { } state)
+        {
+            services.Display.SetDisplayState(state);
+        }
 
         // False ends the yak2d loop: only once the last capture is written and YAPPY_SHOT_EXIT=1.
         return !_capture.ExitRequested;
     }
 
-    // The render camera (graphics.camera_x/y) as the drawn list's step left it; GUI (screen-space) quads ignore it.
-    public void PreDrawing(IServices services, float timeSinceLastDrawSeconds, float timeSinceLastUpdateSeconds) =>
+    public void PreDrawing(IServices services, float timeSinceLastDrawSeconds, float timeSinceLastUpdateSeconds)
+    {
+        // Refit the letterbox when the window size changed or the swapchain was re-created; the prescale target is
+        // rebuilt only when its whole-number multiple N changes. The camera and _offscreen stay 800x600.
+        var w = (int)services.Display.WindowResolutionWidth;
+        var h = (int)services.Display.WindowResolutionHeight;
+        if (_layoutStale || w != _layout.WindowWidth || h != _layout.WindowHeight)
+        {
+            var next = WindowLayout.Fit(w, h);
+            services.Stages.DestroyViewport(_letterbox);
+            _letterbox = services.Stages.CreateViewport((uint)next.X, (uint)next.Y, (uint)next.W, (uint)next.H);
+            if (next.N != _layout.N)
+            {
+                services.Surfaces.DestroySurface(_prescaled);
+                _prescaled = services.Surfaces.CreateRenderTarget(
+                    (uint)next.IntermediateWidth, (uint)next.IntermediateHeight, false, SamplerType.Linear, 1);
+            }
+
+            _layout = next;
+            _layoutStale = false;
+        }
+
+        // The render camera (graphics.camera_x/y) as the drawn list's step left it; GUI (screen-space) quads ignore it.
         services.Cameras.SetCamera2DFocusAndZoom(_camera, _loop.Requests.CameraPosition, 1f);
+    }
 
     public void Drawing(
         IDrawing drawing,
@@ -214,8 +378,16 @@ public sealed class YappyApp : IApplication
         queue.ClearColour(_offscreen, ClearColour);
         queue.ClearDepth(_offscreen);
         queue.Draw(_stage, _camera, _offscreen);
+        // Capture reads the 800x600 _offscreen, before the window copies, so shots stay 800x600.
         _capture.Rendering(queue, _offscreen);
-        queue.Copy(_offscreen, windowRenderTarget);
+        // The window isn't auto-cleared: clear it so the bars are black.
+        queue.ClearColour(windowRenderTarget, ClearColour);
+        // Point sampler: nearest-pixel whole-number upscale to 800N x 600N.
+        queue.Copy(_offscreen, _prescaled);
+        // Linear sampler: bilinear into the centred 4:3 viewport.
+        queue.SetViewport(_letterbox);
+        queue.Copy(_prescaled, windowRenderTarget);
+        queue.RemoveViewport();
     }
 
     public void Shutdown()

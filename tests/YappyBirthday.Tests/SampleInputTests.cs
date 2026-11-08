@@ -9,6 +9,9 @@ namespace YappyBirthday.Tests;
 /// <summary><see cref="YappyApp.SampleInput"/>: yak2d's mouse members to a <see cref="FrameInput"/>, over <see cref="FakeInput"/>.</summary>
 public class SampleInputTests
 {
+    // An 800x600 window: the letterbox mapping is the identity, so the original pass-through tests stand as they were.
+    private static readonly WindowLayout Identity = WindowLayout.Fit(800, 600);
+
     private static bool[] Buttons(FrameInput f) =>
         [f.LeftPressed, f.LeftReleased, f.LeftHeld, f.RightPressed, f.RightReleased, f.RightHeld];
 
@@ -19,14 +22,14 @@ public class SampleInputTests
         fake.Position = new Vector2(12f, 34f);
         fake.OverWindow = true;
 
-        var f = YappyApp.SampleInput(input);
+        var f = YappyApp.SampleInput(input, Identity);
 
         Assert.All(Buttons(f), b => Assert.False(b));
         Assert.Equal(new Vector2(12f, 34f), f.MousePosition);
         Assert.True(f.MouseOverWindow);
 
         fake.OverWindow = false;
-        Assert.False(YappyApp.SampleInput(input).MouseOverWindow);
+        Assert.False(YappyApp.SampleInput(input, Identity).MouseOverWindow);
     }
 
     [Fact]
@@ -36,15 +39,15 @@ public class SampleInputTests
 
         fake.ClearButtons();
         fake.LeftPressed = true;
-        Assert.Equal(new[] { true, false, false, false, false, false }, Buttons(YappyApp.SampleInput(input)));
+        Assert.Equal(new[] { true, false, false, false, false, false }, Buttons(YappyApp.SampleInput(input, Identity)));
 
         fake.ClearButtons();
         fake.LeftHeld = true;
-        Assert.Equal(new[] { false, false, true, false, false, false }, Buttons(YappyApp.SampleInput(input)));
+        Assert.Equal(new[] { false, false, true, false, false, false }, Buttons(YappyApp.SampleInput(input, Identity)));
 
         fake.ClearButtons();
         fake.LeftReleased = true;
-        Assert.Equal(new[] { false, true, false, false, false, false }, Buttons(YappyApp.SampleInput(input)));
+        Assert.Equal(new[] { false, true, false, false, false, false }, Buttons(YappyApp.SampleInput(input, Identity)));
     }
 
     [Fact]
@@ -54,15 +57,15 @@ public class SampleInputTests
 
         fake.ClearButtons();
         fake.RightPressed = true;
-        Assert.Equal(new[] { false, false, false, true, false, false }, Buttons(YappyApp.SampleInput(input)));
+        Assert.Equal(new[] { false, false, false, true, false, false }, Buttons(YappyApp.SampleInput(input, Identity)));
 
         fake.ClearButtons();
         fake.RightHeld = true;
-        Assert.Equal(new[] { false, false, false, false, false, true }, Buttons(YappyApp.SampleInput(input)));
+        Assert.Equal(new[] { false, false, false, false, false, true }, Buttons(YappyApp.SampleInput(input, Identity)));
 
         fake.ClearButtons();
         fake.RightReleased = true;
-        Assert.Equal(new[] { false, false, false, false, true, false }, Buttons(YappyApp.SampleInput(input)));
+        Assert.Equal(new[] { false, false, false, false, true, false }, Buttons(YappyApp.SampleInput(input, Identity)));
     }
 
     /// <summary>
@@ -76,6 +79,54 @@ public class SampleInputTests
     /// </summary>
     [Fact]
     public void TutorialTargetPractice_PressHoldRelease_FromSampleInput_FiresOneArrow()
+    {
+        RunTutorialShot(Identity, new Vector2(780f, 270f), expectShot: true);
+    }
+
+    /// <summary>
+    /// The same shot in a 1920×1080 window (viewport x 240..1680): pressed, held and released with the mouse on the left
+    /// black bar at window px (100, 540). The pointer is "not over the window" there (6a78f16a), so the bow is never
+    /// drawn, no arrow flies and bow_release never plays.
+    /// </summary>
+    [Fact]
+    public void TutorialTargetPractice_PressHoldReleaseInABar_FiresNoArrow()
+    {
+        RunTutorialShot(WindowLayout.Fit(1920, 1080), new Vector2(100f, 540f), expectShot: false);
+    }
+
+    /// <summary>
+    /// The same shot in a 1920×1080 window at window px (1644, 486), which maps through the letterbox to game
+    /// (780, 270): one arrow, as at 800×600.
+    /// </summary>
+    [Fact]
+    public void TutorialTargetPractice_PressHoldReleaseInsideScaledViewport_FiresOneArrow()
+    {
+        RunTutorialShot(WindowLayout.Fit(1920, 1080), new Vector2(1644f, 486f), expectShot: true);
+    }
+
+    [Fact]
+    public void ScaledLayout_MapsMouseThroughLetterbox_BarIsNotOverWindow_ButtonsPassThrough()
+    {
+        var layout = WindowLayout.Fit(1920, 1080);
+        var (input, fake) = FakeInput.Create();
+        fake.OverWindow = true;
+        fake.LeftPressed = true;
+        fake.RightHeld = true;
+        var expectedButtons = new[] { true, false, false, false, false, true };
+
+        fake.Position = new Vector2(960f, 540f);
+        var inside = YappyApp.SampleInput(input, layout);
+        Assert.Equal(new Vector2(400f, 300f), inside.MousePosition);
+        Assert.True(inside.MouseOverWindow);
+        Assert.Equal(expectedButtons, Buttons(inside));
+
+        fake.Position = new Vector2(100f, 540f);
+        var bar = YappyApp.SampleInput(input, layout);
+        Assert.False(bar.MouseOverWindow);
+        Assert.Equal(expectedButtons, Buttons(bar));
+    }
+
+    private static void RunTutorialShot(WindowLayout layout, Vector2 mouseWindowPx, bool expectShot)
     {
         var backend = new FakeSoundBackend();
         var sound = new SoundManager(backend);
@@ -99,7 +150,7 @@ public class SampleInputTests
 
             if (n >= 791)
             {
-                fake.Position = new Vector2(780f, 270f);
+                fake.Position = mouseWindowPx;
                 fake.OverWindow = true;
             }
 
@@ -118,7 +169,7 @@ public class SampleInputTests
             }
 
             camera.Reset();
-            stepInput.Frame(YappyApp.SampleInput(input));
+            stepInput.Frame(YappyApp.SampleInput(input, layout));
             var state = stepInput.Consume(n);
             game.Update(new StepContext(state, new StepDrawList(), scenes));
             sound.Update(FixedStepClock.StepSeconds);
@@ -131,10 +182,10 @@ public class SampleInputTests
 
             if (n == 791)
             {
-                Assert.True(game.Superbrown.IsDrawing);
+                Assert.Equal(expectShot, game.Superbrown.IsDrawing);
             }
 
-            if (n == 851)
+            if (n == 851 && expectShot)
             {
                 Assert.Equal(SuperbrownState.Firing, game.Superbrown.State);
                 Assert.Equal(0, backend.PlayCount("bow_release"));
@@ -142,7 +193,8 @@ public class SampleInputTests
             }
         }
 
-        Assert.Equal(1, backend.PlayCount("bow_release"));
-        Assert.Single(game.Arrows.Arrows, a => a.Active);
+        var shots = expectShot ? 1 : 0;
+        Assert.Equal(shots, backend.PlayCount("bow_release"));
+        Assert.Equal(shots, game.Arrows.Arrows.Count(a => a.Active));
     }
 }
