@@ -19,7 +19,15 @@ public static class Program
 
     public static int Main(string[] args) => Run(args, Console.In, Console.Out, Console.Error);
 
-    public static int Run(string[] args, TextReader stdin, TextWriter stdout, TextWriter stderr)
+    public static int Run(string[] args, TextReader stdin, TextWriter stdout, TextWriter stderr) =>
+        Run(args, stdin, stdout, stderr, path => File.ReadAllBytes(path));
+
+    /// <summary>
+    /// <paramref name="readBack"/> reads the written tmp file back for the round trip check (tests pass a corrupting
+    /// one).
+    /// </summary>
+    internal static int Run(
+        string[] args, TextReader stdin, TextWriter stdout, TextWriter stderr, Func<string, byte[]> readBack)
     {
         string? messageFile = null, codeFile = null, messageText = null, codeText = null, outPath = null;
         var force = false;
@@ -148,10 +156,10 @@ public static class Program
         var fullOut = Path.GetFullPath(outPath);
         var dir = Path.GetDirectoryName(fullOut) ?? ".";
         var tmp = Path.Combine(dir, Path.GetRandomFileName());
+        // Write and check the tmp file; only a verified file replaces --out. Any failure deletes only the tmp file.
         try
         {
             File.WriteAllBytes(tmp, SecretMessageFile.Encrypt(message, code, SecretMessageFile.DefaultIterations));
-            File.Move(tmp, fullOut, overwrite: force);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -163,11 +171,11 @@ public static class Program
         byte[] written;
         try
         {
-            written = File.ReadAllBytes(fullOut);
+            written = readBack(tmp);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            TryDelete(fullOut);
+            TryDelete(tmp);
             stderr.WriteLine("error: could not read --out back");
             return 2;
         }
@@ -176,8 +184,19 @@ public static class Program
         if (SecretMessageFile.Open(written, code) is not SecretMessageFile.Opened opened ||
             !utf8.GetBytes(opened.Message).AsSpan().SequenceEqual(utf8.GetBytes(message)))
         {
-            TryDelete(fullOut);
+            TryDelete(tmp);
             stderr.WriteLine("error: the round trip check failed; nothing was kept");
+            return 2;
+        }
+
+        try
+        {
+            File.Move(tmp, fullOut, overwrite: force);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            TryDelete(tmp);
+            stderr.WriteLine("error: could not write --out");
             return 2;
         }
 

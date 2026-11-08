@@ -9,6 +9,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="YappyBirthday.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\YappyBirthday.Secret\YappyBirthday.Secret.csproj" />
   </ItemGroup>
 

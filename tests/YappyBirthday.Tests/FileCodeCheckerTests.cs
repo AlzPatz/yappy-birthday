@@ -128,6 +128,50 @@ public sealed class FileCodeCheckerTests : IDisposable
     }
 
     [Fact]
+    public void GoodFile_WorkThrows_PollGivesPlaceholder()
+    {
+        // A null code makes SecretMessageFile.Open throw inside the work the runner is given.
+        var ran = false;
+        var checker = new FileCodeChecker(GoodFile(), work =>
+        {
+            ran = true;
+            return Task.FromResult(work());
+        });
+        checker.Load();
+        Assert.True(checker.HasFile);
+
+        var result = checker.Begin(null!).Poll();
+        Assert.True(ran);
+        Assert.Equal(new CodeOpened(FileCodeChecker.PlaceholderMessage), result);
+    }
+
+    [Fact]
+    public void GoodFile_RunnerReturnsFaultedTask_PollGivesPlaceholder()
+    {
+        var checker = new FileCodeChecker(GoodFile(),
+            _ => Task.FromException<CodeCheckResult>(new InvalidOperationException("faulted")));
+        checker.Load();
+        Assert.Equal(new CodeOpened(FileCodeChecker.PlaceholderMessage), checker.Begin(Code).Poll());
+    }
+
+    [Fact]
+    public void GoodFile_RunnerReturnsCancelledTask_PollGivesPlaceholder()
+    {
+        var checker = new FileCodeChecker(GoodFile(),
+            _ => Task.FromCanceled<CodeCheckResult>(new CancellationToken(true)));
+        checker.Load();
+        Assert.Equal(new CodeOpened(FileCodeChecker.PlaceholderMessage), checker.Begin(Code).Poll());
+    }
+
+    [Fact]
+    public void CodeOpened_ToString_HidesTheMessage()
+    {
+        var text = new CodeOpened("a message").ToString();
+        Assert.DoesNotContain("a message", text);
+        Assert.Equal(nameof(CodeOpened), text);
+    }
+
+    [Fact]
     public void Placeholder_EveryScrollingLine_FitsTheTextBox()
     {
         var sprites = new SpriteBatch(GameFonts.Load(AppContext.BaseDirectory));

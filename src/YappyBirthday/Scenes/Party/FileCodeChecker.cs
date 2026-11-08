@@ -68,7 +68,20 @@ public sealed class FileCodeChecker(string path, Func<Func<CodeCheckResult>, Tas
             return new Done(new CodeOpened(PlaceholderMessage));
         }
 
-        return new Pending(_runner(() => Map(SecretMessageFile.Open(bytes, code))));
+        return new Pending(_runner(() => OpenOrPlaceholder(bytes, code)));
+    }
+
+    /// <summary>Any exception while opening gives the placeholder, as a damaged file does. Nothing is logged.</summary>
+    private static CodeCheckResult OpenOrPlaceholder(byte[] bytes, string code)
+    {
+        try
+        {
+            return Map(SecretMessageFile.Open(bytes, code));
+        }
+        catch (Exception)
+        {
+            return new CodeOpened(PlaceholderMessage);
+        }
     }
 
     private static CodeCheckResult Map(SecretMessageFile.OpenResult result) => result switch
@@ -83,8 +96,24 @@ public sealed class FileCodeChecker(string path, Func<Func<CodeCheckResult>, Tas
         public CodeCheckResult? Poll() => result;
     }
 
+    /// <summary>A faulted or cancelled task gives the placeholder instead of rethrowing on the game thread.</summary>
     private sealed class Pending(Task<CodeCheckResult> task) : ICodeCheck
     {
-        public CodeCheckResult? Poll() => task.IsCompleted ? task.GetAwaiter().GetResult() : null;
+        public CodeCheckResult? Poll()
+        {
+            if (!task.IsCompleted)
+            {
+                return null;
+            }
+
+            if (task.IsCompletedSuccessfully)
+            {
+                return task.Result;
+            }
+
+            // Observe the fault so it is not rethrown as unobserved; its text is never read or logged.
+            _ = task.Exception;
+            return new CodeOpened(PlaceholderMessage);
+        }
     }
 }

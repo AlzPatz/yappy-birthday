@@ -200,4 +200,39 @@ public sealed class EncryptMessageToolTests : IDisposable
         Assert.Equal(new[] { "message.enc" }, FilesInDir());
         AssertQuiet(r);
     }
+
+    [Fact]
+    public void RoundTripFails_WithForce_ExistingOutUntouched_NoTmpLeft()
+    {
+        var outPath = PathIn("message.enc");
+        var old = new byte[] { 1, 2, 3, 4, 5 };
+        File.WriteAllBytes(outPath, old);
+
+        string? readPath = null;
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+        var exit = global::EncryptMessage.Program.Run(
+            ["--message", Message, "--code", Code, "--out", outPath, "--force"],
+            new StringReader(""), stdout, stderr,
+            path =>
+            {
+                // Corrupt the read-back so the round trip check fails.
+                readPath = path;
+                var bytes = File.ReadAllBytes(path);
+                bytes[^1] ^= 0xFF;
+                return bytes;
+            });
+        var r = (Exit: exit, Out: stdout.ToString(), Err: stderr.ToString());
+
+        Assert.Equal(2, r.Exit);
+        Assert.Contains("round trip check failed", r.Err);
+        Assert.Equal("", r.Out);
+        // The check read the tmp file beside --out, not --out.
+        Assert.NotNull(readPath);
+        Assert.NotEqual(outPath, readPath);
+        Assert.Equal(Path.GetDirectoryName(outPath), Path.GetDirectoryName(readPath));
+        Assert.Equal(old, File.ReadAllBytes(outPath));
+        Assert.Equal(new[] { "message.enc" }, FilesInDir());
+        AssertQuiet(r);
+    }
 }

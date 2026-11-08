@@ -4,7 +4,11 @@ namespace YappyBirthday.Scenes;
 public abstract record CodeCheckResult;
 
 /// <summary>The code opened the message; <see cref="Message"/> is kept by the Party for P5b.</summary>
-public sealed record CodeOpened(string Message) : CodeCheckResult;
+public sealed record CodeOpened(string Message) : CodeCheckResult
+{
+    // Keep the message out of record ToString output.
+    public override string ToString() => nameof(CodeOpened);
+}
 
 /// <summary>The code did not open the message: the Party plays "boo" and shows "wrong code".</summary>
 public sealed record CodeWrong : CodeCheckResult;
