@@ -90,6 +90,24 @@ public class StepInputTests
     }
 
     [Fact]
+    public void MouseOverWindow_LatchedFromFrame_PersistsAcrossConsume()
+    {
+        var input = new StepInput([]);
+        Assert.False(input.Consume(1).MouseOverWindow);
+
+        input.Frame(Nothing with { MouseOverWindow = true });
+        Assert.True(input.Consume(2).MouseOverWindow);
+        Assert.True(input.Consume(3).MouseOverWindow);
+
+        input.Frame(Nothing);
+        Assert.False(input.Consume(4).MouseOverWindow);
+
+        // The seven-argument form defaults to not over the window.
+        Assert.False(new FrameInput(false, false, false, false, false, false, Vector2.Zero).MouseOverWindow);
+        Assert.False(new StepInputState(false, false, false, false, false, false, Vector2.Zero).MouseOverWindow);
+    }
+
+    [Fact]
     public void Autoclick_FiresOnceOnItsTick_AtWindowCentre()
     {
         const int n = 42;

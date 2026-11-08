@@ -1,8 +1,12 @@
 using System.Numerics;
+using YappyBirthday.Tools;
 
 namespace YappyBirthday.Engine;
 
-/// <summary>What one engine frame reports for the mouse: this frame's edges, the held state and the window position.</summary>
+/// <summary>
+/// What one engine frame reports for the mouse: this frame's edges, the held state, the window position and whether
+/// the mouse is over the window (<c>input.inputMouse_isOverCanvas</c>, <c>superbrown.js:161</c>).
+/// </summary>
 public readonly record struct FrameInput(
     bool LeftPressed,
     bool LeftReleased,
@@ -10,7 +14,8 @@ public readonly record struct FrameInput(
     bool RightPressed,
     bool RightReleased,
     bool RightHeld,
-    Vector2 MousePosition);
+    Vector2 MousePosition,
+    bool MouseOverWindow = false);
 
 /// <summary>
 /// The input one fixed step sees. In the JS the pressed/released flags live for exactly one update
@@ -24,7 +29,8 @@ public readonly record struct StepInputState(
     bool RightPressed,
     bool RightReleased,
     bool RightHeld,
-    Vector2 MousePosition)
+    Vector2 MousePosition,
+    bool MouseOverWindow = false)
 {
     public Vector2 MouseWorld => CoordinateHelper.MouseToWorld(MousePosition);
 
@@ -32,20 +38,17 @@ public readonly record struct StepInputState(
 }
 
 /// <summary>
-/// Per-step input latch. Each frame ORs its pressed/released edges into the latch and overwrites the held flags and
-/// the position; the first step that runs consumes the edges. An edge seen in a frame that runs no step is kept for the
-/// next step; in a frame that runs two steps only the first sees it. Pure: no yak2d types.
+/// Per-step input latch. Each frame ORs its pressed/released edges into the latch and overwrites the held flags, the
+/// position and the over-window flag; the first step that runs consumes the edges. An edge seen in a frame that runs no
+/// step is kept for the next step; in a frame that runs two steps only the first sees it. Pure: no yak2d types.
 /// </summary>
-/// <param name="autoclickTicks">
-/// Steps (numbered by the tick they complete, as FrameCapture counts) that report a scripted left release at the window
-/// centre (YAPPY_AUTOCLICK_TICKS).
-/// </param>
-public sealed class StepInput(IReadOnlyCollection<int> autoclickTicks)
+public sealed class StepInput
 {
     /// <summary>Where a scripted click is released: the window centre, in window pixels.</summary>
     public static readonly Vector2 AutoclickPosition = new(400f, 300f);
 
-    private readonly HashSet<int> _autoclick = [.. autoclickTicks];
+    private readonly HashSet<int> _autoclick;
+    private readonly Dictionary<int, List<InputScriptEvent>> _script = new();
 
     private bool _leftPressed;
     private bool _leftReleased;
@@ -54,6 +57,39 @@ public sealed class StepInput(IReadOnlyCollection<int> autoclickTicks)
     private bool _leftHeld;
     private bool _rightHeld;
     private Vector2 _mouse;
+    private bool _overWindow;
+
+    // YAPPY_INPUT_SCRIPT state: held from a scripted press until a scripted release; the position from the first move.
+    private bool _scriptHeld;
+    private bool _scriptPositionActive;
+    private Vector2 _scriptPosition;
+
+    /// <param name="autoclickTicks">
+    /// Steps (numbered by the tick they complete, as FrameCapture counts) that report a scripted left release at the
+    /// window centre (YAPPY_AUTOCLICK_TICKS).
+    /// </param>
+    /// <param name="script">
+    /// Scripted events (YAPPY_INPUT_SCRIPT, <see cref="InputScriptSettings"/>), on the steps numbered the same way.
+    /// </param>
+    public StepInput(IReadOnlyCollection<int> autoclickTicks, IReadOnlyList<InputScriptEvent> script)
+    {
+        _autoclick = [.. autoclickTicks];
+        foreach (var e in script)
+        {
+            if (!_script.TryGetValue(e.Tick, out var list))
+            {
+                list = [];
+                _script[e.Tick] = list;
+            }
+
+            list.Add(e);
+        }
+    }
+
+    public StepInput(IReadOnlyCollection<int> autoclickTicks)
+        : this(autoclickTicks, [])
+    {
+    }
 
     public StepInput()
         : this([])
@@ -70,16 +106,17 @@ public sealed class StepInput(IReadOnlyCollection<int> autoclickTicks)
         _leftHeld = f.LeftHeld;
         _rightHeld = f.RightHeld;
         _mouse = f.MousePosition;
+        _overWindow = f.MouseOverWindow;
     }
 
     /// <summary>
     /// The input for the step that completes tick <paramref name="stepTick"/>. Clears the pressed/released latch;
-    /// held flags and position persist.
+    /// held flags, position and over-window persist.
     /// </summary>
     public StepInputState Consume(int stepTick)
     {
         var state = new StepInputState(
-            _leftPressed, _leftReleased, _leftHeld, _rightPressed, _rightReleased, _rightHeld, _mouse);
+            _leftPressed, _leftReleased, _leftHeld, _rightPressed, _rightReleased, _rightHeld, _mouse, _overWindow);
         _leftPressed = false;
         _leftReleased = false;
         _rightPressed = false;
@@ -88,6 +125,40 @@ public sealed class StepInput(IReadOnlyCollection<int> autoclickTicks)
         if (_autoclick.Contains(stepTick))
         {
             state = state with { LeftReleased = true, MousePosition = AutoclickPosition };
+        }
+
+        if (_script.TryGetValue(stepTick, out var events))
+        {
+            foreach (var e in events)
+            {
+                switch (e.Kind)
+                {
+                    case InputScriptKind.Press:
+                        state = state with { LeftPressed = true };
+                        _scriptHeld = true;
+                        break;
+                    case InputScriptKind.Release:
+                        state = state with { LeftReleased = true };
+                        _scriptHeld = false;
+                        break;
+                    case InputScriptKind.Move:
+                        _scriptPosition = e.Position;
+                        _scriptPositionActive = true;
+                        break;
+                }
+            }
+        }
+
+        // From the first scripted move on, the scripted position is reported with the mouse over the window; before
+        // it, the real mouse.
+        if (_scriptPositionActive)
+        {
+            state = state with { MousePosition = _scriptPosition, MouseOverWindow = true };
+        }
+
+        if (_scriptHeld)
+        {
+            state = state with { LeftHeld = true };
         }
 
         return state;

@@ -45,6 +45,8 @@ public sealed class GameLoop(
             var state = input.Consume(Tick + 1);
             Requests.Clear();
             scenes.Current.Update(new StepContext(state, Requests, scenes));
+            // The render camera as the step's Update left it; applied when this list is drawn.
+            Requests.CameraPosition = camera.Position;
             sound.Update(FixedStepClock.StepSeconds);
             scenes.ApplyPendingChange();
             Tick++;

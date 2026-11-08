@@ -20,8 +20,11 @@ public class ClickToPlaySceneTests
     private static SoundManager Sound() => new(new FakeSoundBackend());
 
     // No font is needed: StartScene measures text only from its talking-heads stage.
-    private static StartScene Start(GameCamera camera, SoundManager sound) =>
-        new(camera, sound, new Random(1), new SpriteBatch(new Dictionary<string, BitmapFont>()), new GameScene());
+    private static StartScene Start(GameCamera camera, SoundManager sound)
+    {
+        var sprites = new SpriteBatch(new Dictionary<string, BitmapFont>());
+        return new(camera, sound, new Random(1), sprites, new GameScene(camera, sound, sprites, new Random(1)));
+    }
 
     [Fact]
     public void Update_DrawsExactlyTheRectAndText()

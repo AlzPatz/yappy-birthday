@@ -19,7 +19,6 @@ public sealed class JumbleText
 
     private readonly string _font;
     private readonly float _size;
-    private readonly float _x;
     private readonly float _y;
     private readonly float _r;
     private readonly float _g;
@@ -33,7 +32,7 @@ public sealed class JumbleText
     {
         _font = font;
         _size = size;
-        _x = x;
+        X = x;
         _y = y;
         _r = r;
         _g = g;
@@ -46,7 +45,8 @@ public sealed class JumbleText
 
     public string Text { get; private set; }
 
-    public float X => _x;
+    /// <summary>The line's left x; settable, as the JS sets <c>banner_text.x</c> (<c>sceneGame.js:263</c>).</summary>
+    public float X { get; set; }
 
     public float Y => _y;
 
@@ -128,6 +128,6 @@ public sealed class JumbleText
         }
 
         // jumbledTextWriter.js:61-62: depth_th_text, "left".
-        draw.DrawString(textToDraw, _font, _size, _x, _y, Depth, Justify.Left, _r, _g, _b, _a);
+        draw.DrawString(textToDraw, _font, _size, X, _y, Depth, Justify.Left, _r, _g, _b, _a);
     }
 }

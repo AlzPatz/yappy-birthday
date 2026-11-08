@@ -45,9 +45,9 @@ public class TalkingHeadsTests
         var backend = new FakeSoundBackend();
         var sound = new SoundManager(backend);
         SoundTable.LoadAll(sound, "/any");
-        var game = new GameScene();
-        var scene = new StartScene(
-            camera, sound, new Random(4242), new SpriteBatch(GameFonts.Load(AppContext.BaseDirectory)), game);
+        var sprites = new SpriteBatch(GameFonts.Load(AppContext.BaseDirectory));
+        var game = new GameScene(camera, sound, sprites, new Random(1));
+        var scene = new StartScene(camera, sound, new Random(4242), sprites, game);
         var scenes = new SceneManager([scene, game]);
         scene.Enter();
         // The load volumes are not part of the fade.

@@ -83,7 +83,7 @@ public sealed class YappyApp : IApplication
         // Unseeded, as Math.random was.
         _random = new Random();
         _scenes = new SceneManager(CreateScenes(_sound, _sprites, _gameCamera, _random));
-        var input = new StepInput(AutoclickSettings.FromEnvironment().Ticks);
+        var input = new StepInput(AutoclickSettings.FromEnvironment().Ticks, InputScriptSettings.FromEnvironment().Events);
         // While a listed tick awaits its read-back no step runs, so tick_N.png is step N's draw list.
         _loop = new GameLoop(
             _scenes, _sound, _gameCamera, input, _capture.OnTick, () => _capture.AwaitingRender);
@@ -96,7 +96,7 @@ public sealed class YappyApp : IApplication
     public static IReadOnlyList<IScene> CreateScenes(
         SoundManager sound, SpriteBatch sprites, GameCamera camera, Random random)
     {
-        var game = new GameScene();
+        var game = new GameScene(camera, sound, sprites, random);
         var start = new StartScene(camera, sound, random, sprites, game);
         return
         [
@@ -108,8 +108,8 @@ public sealed class YappyApp : IApplication
         ];
     }
 
-    // P4 wires pressed/held once yak2d's member names for them are confirmed; only the release edges and the
-    // position are fed today.
+    // Pressed/held are wired once yak2d's member names for them are confirmed; only the release edges, the position
+    // and the over-window flag are fed today (YAPPY_INPUT_SCRIPT can script presses).
     private static FrameInput SampleInput(IInput input) => new(
         LeftPressed: false,
         LeftReleased: input.WasMouseReleasedThisFrame(MouseButton.Left),
@@ -117,7 +117,8 @@ public sealed class YappyApp : IApplication
         RightPressed: false,
         RightReleased: input.WasMouseReleasedThisFrame(MouseButton.Right),
         RightHeld: false,
-        MousePosition: input.MousePosition);
+        MousePosition: input.MousePosition,
+        MouseOverWindow: input.IsMouseOverWindow);
 
     public bool CreateResources(IServices services)
     {
@@ -160,7 +161,9 @@ public sealed class YappyApp : IApplication
         return !_capture.ExitRequested;
     }
 
-    public void PreDrawing(IServices services, float timeSinceLastDrawSeconds, float timeSinceLastUpdateSeconds) { }
+    // The render camera (graphics.camera_x/y) as the drawn list's step left it; GUI (screen-space) quads ignore it.
+    public void PreDrawing(IServices services, float timeSinceLastDrawSeconds, float timeSinceLastUpdateSeconds) =>
+        services.Cameras.SetCamera2DFocusAndZoom(_camera, _loop.Requests.CameraPosition, 1f);
 
     public void Drawing(
         IDrawing drawing,

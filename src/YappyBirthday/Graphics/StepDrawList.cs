@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace YappyBirthday.Graphics;
 
 /// <summary>One recorded draw call on a <see cref="StepDrawList"/>.</summary>
@@ -28,7 +30,17 @@ public sealed class StepDrawList
 
     public IReadOnlyList<SceneRequest> Requests => _requests;
 
-    public void Clear() => _requests.Clear();
+    /// <summary>
+    /// The render camera position as it stood at the end of this step's Update (<c>graphics.camera_x/y</c>); the app
+    /// sets the yak2d camera focus to it when the list is drawn. (0,0) after <see cref="Clear"/>.
+    /// </summary>
+    public Vector2 CameraPosition { get; set; } = Vector2.Zero;
+
+    public void Clear()
+    {
+        _requests.Clear();
+        CameraPosition = Vector2.Zero;
+    }
 
     public void Draw(
         string tex, float x, float y, float w, float h, float rotDeg, float depth,
