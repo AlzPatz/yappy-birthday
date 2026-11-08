@@ -5,7 +5,7 @@ using YappyBirthday.Graphics;
 namespace YappyBirthday.Tests;
 
 /// <summary>
-/// Yak2D 1.2.1 loads images with StbImageSharp, and ImageSharp is gone from the tree (ticket e5295fec).
+/// Yak2D 1.2.2 loads images with StbImageSharp, and ImageSharp is gone from the tree (ticket e5295fec).
 /// The decode tests read real texture bytes from the build output's asset layout; no GPU is needed.
 /// </summary>
 public class ImageLoaderTests
@@ -29,23 +29,48 @@ public class ImageLoaderTests
     }
 
     [Fact]
-    public void AppProjectAssets_PinYak2D121_AndHoldNoImageSharp()
+    public void AppProjectAssets_PinYak2D122_AndHoldNoImageSharp()
     {
         var libraries = ReadLibraries(Path.Combine(RepoRoot(), "src", "YappyBirthday", "obj", "project.assets.json"));
 
-        Assert.Contains("Yak2D/1.2.1", libraries);
-        Assert.DoesNotContain(libraries, l => l.StartsWith("Yak2D/", StringComparison.OrdinalIgnoreCase) && l != "Yak2D/1.2.1");
+        AssertYak2DPinned(libraries);
         Assert.Contains(libraries, l => l.StartsWith("StbImageSharp/", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(libraries, IsImageSharp);
     }
 
     [Fact]
-    public void TestProjectAssets_HoldNoImageSharp()
+    public void TestProjectAssets_PinYak2D122_AndHoldNoImageSharp()
     {
         var libraries = ReadLibraries(Path.Combine(RepoRoot(), "tests", "YappyBirthday.Tests", "obj", "project.assets.json"));
 
-        Assert.Contains("Yak2D/1.2.1", libraries);
+        AssertYak2DPinned(libraries);
         Assert.DoesNotContain(libraries, IsImageSharp);
+    }
+
+    private const string Yak2DVersion = "1.2.2";
+
+    private static readonly string[] Yak2DPackages =
+    [
+        "Yak2D", "Yak2D.Api", "Yak2D.Core", "Yak2D.Font", "Yak2D.Graphics",
+        "Yak2D.Input", "Yak2D.Internal", "Yak2D.Surface", "Yak2D.Utility",
+    ];
+
+    // Each of the nine packages resolves at exactly 1.2.2, and no Yak2D or Yak2D.* library resolves at any other version.
+    private static void AssertYak2DPinned(string[] libraries)
+    {
+        foreach (var id in Yak2DPackages)
+        {
+            Assert.Contains($"{id}/{Yak2DVersion}", libraries);
+        }
+
+        var drifted = libraries.Where(l =>
+        {
+            var parts = l.Split('/');
+            var isYak2D = parts[0].Equals("Yak2D", StringComparison.OrdinalIgnoreCase)
+                || parts[0].StartsWith("Yak2D.", StringComparison.OrdinalIgnoreCase);
+            return isYak2D && (parts.Length < 2 || parts[1] != Yak2DVersion);
+        }).ToList();
+        Assert.Empty(drifted);
     }
 
     // SixLabors.ImageSharp itself, or any "<x>.ImageSharp" bridge such as NeoVeldrid.ImageSharp.

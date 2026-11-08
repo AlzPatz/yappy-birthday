@@ -55,11 +55,28 @@ public class ProjectFilesTests
     }
 
     [Fact]
-    public void AppProject_PinsYak2D121()
+    public void AppProject_PinsYak2D122()
     {
-        // 1.2.1 (yak2d 399f067) stops a resize disposing the swapchain framebuffer (714ed7ff).
+        // 1.2.2 (yak2d d581520) puts SwapBuffers, WaitForIdle and ResizeMainWindow under one lock, so a drag-resize
+        // no longer recreates the swapchain on two threads at once (7b00c4ce).
         var text = File.ReadAllText(Path.Combine(RepoRoot.Find(), "src", "YappyBirthday", "YappyBirthday.csproj"));
-        Assert.Contains("<PackageReference Include=\"Yak2D\" Version=\"1.2.1\" />", text);
+        Assert.Contains("<PackageReference Include=\"Yak2D\" Version=\"1.2.2\" />", text);
+    }
+
+    [Fact]
+    public void SourcesTestsAndReadme_NameNoOlderYak2D()
+    {
+        // The previous pin named in prose, as an assets key or as a PackageReference Version; written only with escaped
+        // dots here so this file does not match itself.
+        var old = new Regex("Yak2D[^\\r\\n]{0,40}?\\b1\\.2\\.1\\b");
+        var root = RepoRoot.Find();
+        var files = new[] { "src", "tests" }
+            .SelectMany(d => SourceFiles(Path.Combine(root, d), "*"))
+            .Append(Path.Combine(root, "README.md"))
+            .ToList();
+
+        var hits = files.Where(f => old.IsMatch(File.ReadAllText(f))).ToList();
+        Assert.Empty(hits);
     }
 
     [Fact]
