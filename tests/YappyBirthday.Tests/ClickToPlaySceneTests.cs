@@ -19,11 +19,15 @@ public class ClickToPlaySceneTests
 
     private static SoundManager Sound() => new(new FakeSoundBackend());
 
+    // No font is needed: StartScene measures text only from its talking-heads stage.
+    private static StartScene Start(GameCamera camera, SoundManager sound) =>
+        new(camera, sound, new Random(1), new SpriteBatch(new Dictionary<string, BitmapFont>()), new GameScene());
+
     [Fact]
     public void Update_DrawsExactlyTheRectAndText()
     {
         var camera = new GameCamera();
-        var start = new StartScene(camera, Sound(), new Random(1));
+        var start = Start(camera, Sound());
         var click = new ClickToPlayScene(camera, start);
         var scenes = new SceneManager([click, start]);
         scenes.Start();
@@ -40,7 +44,7 @@ public class ClickToPlaySceneTests
     public void Rect_FollowsCameraFocus()
     {
         var camera = new GameCamera { Focus = new Vector2(30f, -20f) };
-        var start = new StartScene(camera, Sound(), new Random(1));
+        var start = Start(camera, Sound());
         var click = new ClickToPlayScene(camera, start);
         var scenes = new SceneManager([click, start]);
         var draw = new StepDrawList();
@@ -55,7 +59,7 @@ public class ClickToPlaySceneTests
     {
         var camera = new GameCamera();
         var sound = Sound();
-        var start = new StartScene(camera, sound, new Random(1));
+        var start = Start(camera, sound);
         var click = new ClickToPlayScene(camera, start);
         var scenes = new SceneManager([click, start]);
         scenes.Start();
@@ -77,7 +81,7 @@ public class ClickToPlaySceneTests
     {
         var camera = new GameCamera();
         var sound = Sound();
-        var start = new StartScene(camera, sound, new Random(1));
+        var start = Start(camera, sound);
         var click = new ClickToPlayScene(camera, start);
         var scenes = new SceneManager([click, start]);
         scenes.Start();

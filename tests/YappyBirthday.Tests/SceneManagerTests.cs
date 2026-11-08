@@ -53,7 +53,9 @@ public class SceneManagerTests
     public void AppScenes_StubsExist()
     {
         var sound = new SoundManager(new FakeSoundBackend());
-        IScene[] stubs = [new StartScene(new GameCamera(), sound, new Random(1)), new GameScene(), new PartyScene()];
+        var game = new GameScene();
+        var sprites = new SpriteBatch(new Dictionary<string, BitmapFont>());
+        IScene[] stubs = [new StartScene(new GameCamera(), sound, new Random(1), sprites, game), game, new PartyScene()];
 
         Assert.Equal(new[] { "Start", "Game", "Party" }, stubs.Select(s => s.Name));
     }

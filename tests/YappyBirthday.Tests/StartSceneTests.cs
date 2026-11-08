@@ -23,8 +23,10 @@ public class StartSceneTests
         var backend = new FakeSoundBackend();
         var sound = new SoundManager(backend);
         SoundTable.LoadAll(sound, "/any");
-        var scene = new StartScene(camera, sound, new Random(12345));
-        var scenes = new SceneManager([scene]);
+        var game = new GameScene();
+        var scene = new StartScene(
+            camera, sound, new Random(12345), new SpriteBatch(GameFonts.Load(AppContext.BaseDirectory)), game);
+        var scenes = new SceneManager([scene, game]);
         scene.Enter();
 
         var records = new List<StepRecord>();
@@ -146,8 +148,10 @@ public class StartSceneTests
         Assert.Equal(1, records[musicStep].Stage);
         Assert.All(records.Skip(musicStep - 1), r => Assert.Equal(5.0, r.Timer));
 
-        // Stage 1 holds with the background only.
-        Assert.All(records.Skip(musicStep + 1), r => Assert.All(r.Requests, q => Assert.Equal("bg_pink_repeat", q.Tex)));
+        // Stage 1's first step (talking-heads sub-state 0, sceneStart.js:144-150) draws the background only; CY slides
+        // in from the next step (sub-state 1).
+        Assert.All(records[musicStep + 1].Requests, q => Assert.Equal("bg_pink_repeat", q.Tex));
+        Assert.All(records.Skip(musicStep + 2), r => Assert.Single(Tex(r, "cy-introface")));
     }
 
     [Fact]
