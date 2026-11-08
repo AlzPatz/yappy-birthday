@@ -84,7 +84,9 @@ public sealed class YappyApp : IApplication
         _random = new Random();
         _scenes = new SceneManager(CreateScenes(_sound, _sprites, _gameCamera, _random));
         var input = new StepInput(AutoclickSettings.FromEnvironment().Ticks);
-        _loop = new GameLoop(_scenes, _sound, _gameCamera, input, _capture.OnTick);
+        // While a listed tick awaits its read-back no step runs, so tick_N.png is step N's draw list.
+        _loop = new GameLoop(
+            _scenes, _sound, _gameCamera, input, _capture.OnTick, () => _capture.AwaitingRender);
     }
 
     /// <summary>

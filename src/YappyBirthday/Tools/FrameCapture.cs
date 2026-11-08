@@ -11,8 +11,7 @@ namespace YappyBirthday.Tools;
 public sealed class FrameCapture
 {
     private readonly CaptureSettings _settings;
-    private readonly HashSet<int> _wanted;
-    private readonly List<int> _pendingThisFrame = [];
+    private readonly CaptureSchedule _schedule;
     private readonly Queue<int[]> _inFlight = new();
     private readonly object _gate = new();
     private ISurfaceCopyStage? _stage;
@@ -23,15 +22,22 @@ public sealed class FrameCapture
     {
         _settings = settings;
         // Disabled settings carry no ticks, so this is empty when capture is off.
-        _wanted = new HashSet<int>(settings.Ticks);
+        _schedule = new CaptureSchedule(settings.Ticks);
     }
 
     /// <summary>True once the png for every listed tick has been written and YAPPY_SHOT_EXIT=1.</summary>
     public bool ExitRequested => _exitRequested;
 
+    /// <summary>
+    /// True while a listed tick has completed but its frame has not had its read-back queued. The step loop runs
+    /// no steps while this holds, so tick_N.png is the draw list of step N. Always false when capture is off
+    /// (no read-back stage), so timing is then unchanged.
+    /// </summary>
+    public bool AwaitingRender => _stage != null && _schedule.AwaitingRender;
+
     public void CreateResources(IServices services)
     {
-        if (!_settings.Enabled || _wanted.Count == 0 || _settings.Directory is null)
+        if (!_settings.Enabled || _schedule.Count == 0 || _settings.Directory is null)
         {
             return;
         }
@@ -42,28 +48,22 @@ public sealed class FrameCapture
     }
 
     /// <summary>Called after each completed fixed step with the number of steps done so far.</summary>
-    public void OnTick(int tick)
-    {
-        if (_wanted.Contains(tick))
-        {
-            _pendingThisFrame.Add(tick);
-        }
-    }
+    public void OnTick(int tick) => _schedule.OnTick(tick);
 
     /// <summary>Queues one read-back of the offscreen target if a listed tick happened since the last frame.</summary>
     public void Rendering(IRenderQueue queue, IRenderTarget offscreen)
     {
-        if (_stage == null || _pendingThisFrame.Count == 0)
+        if (_stage == null || !_schedule.AwaitingRender)
         {
             return;
         }
 
+        var ticks = _schedule.TakePending();
         lock (_gate)
         {
-            _inFlight.Enqueue([.. _pendingThisFrame]);
+            _inFlight.Enqueue(ticks);
         }
 
-        _pendingThisFrame.Clear();
         queue.CopySurfaceData(_stage, offscreen);
     }
 
@@ -100,7 +100,7 @@ public sealed class FrameCapture
         {
             // Counted even when the write failed, so a bad directory cannot keep the app running forever.
             _written += ticks.Length;
-            if (_settings.ExitAfterLast && _written >= _wanted.Count)
+            if (_settings.ExitAfterLast && _written >= _schedule.Count)
             {
                 _exitRequested = true;
             }
