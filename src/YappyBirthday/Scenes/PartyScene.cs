@@ -23,6 +23,14 @@ public enum KeypadStage
     Exit,
 }
 
+/// <summary><c>this.final_stage</c> in sceneParty.js (final_message, :127-172).</summary>
+public enum FinalStage
+{
+    Init,
+    DisplayMessage,
+    LastLast,
+}
+
 /// <summary>
 /// The original <c>sceneParty.js</c> with <c>keypad.js</c> (<see cref="Keypad"/>), from <c>init</c> to the keypad,
 /// on P4b's shared <see cref="ParticleManager"/>, <see cref="ExplosionManager"/> and <see cref="FireworkManager"/> and
@@ -32,7 +40,8 @@ public enum KeypadStage
 /// shows "wrong code"), Q23 (the castle jumped when the shrink started; the shrink now carries the base down from where
 /// the drop left it), Q14 (<c>setCameraPos</c> with an undefined field, sceneParty.js:58, is not ported: the scene is
 /// not given the camera, so the render camera stays at its focus). The code check sits behind
-/// <see cref="ICodeChecker"/>; <see cref="PartyStage.FinalMessage"/> is a hold that P5b fills in.
+/// <see cref="ICodeChecker"/>; <see cref="PartyStage.FinalMessage"/> (P5b) unrolls the opened message on a
+/// <see cref="Scroll"/> (Q1 fixed there) and ends on its final line.
 /// Reference frames 40–47 of asset a-2d25ee855d87a4d5 (asset-yappy-reference) show the original Party.
 /// </summary>
 public sealed class PartyScene(SoundManager sound, SpriteBatch sprites, Random random, ICodeChecker checker) : IScene
@@ -108,6 +117,15 @@ public sealed class PartyScene(SoundManager sound, SpriteBatch sprites, Random r
     public const double PartyExploMinV = 300.0;
     public const double PartyExploMaxV = 800.0;
 
+    // sceneParty.js:127-172: display_message lasts 80 s, lastlast fades the final line in over 1 s.
+    public const double DurationDisplayMessage = 80.0;
+    public const double DurationLastLast = 1.0;
+
+    // sceneParty.js:137-149: the scroll's setup.
+    public const string ScrollImage = "scroll";
+    public const string ScrollFont = "bubblegum_32";
+    public const float ScrollFontSize = 28f;
+
     // sceneParty.js:61-62.
     private static readonly string[] FirstBubble = ["Hurray! Party Time!", "Happy Birthday Yaping!"];
 
@@ -126,6 +144,10 @@ public sealed class PartyScene(SoundManager sound, SpriteBatch sprites, Random r
     public PartyStage Stage { get; private set; }
 
     public KeypadStage KeypadStage { get; private set; }
+
+    public FinalStage FinalStage { get; private set; }
+
+    public Scroll Scroll { get; private set; } = null!;
 
     public double Count { get; private set; }
 
@@ -187,6 +209,12 @@ public sealed class PartyScene(SoundManager sound, SpriteBatch sprites, Random r
     {
         // sceneParty.js:37-40.
         Keypad = new Keypad(sound);
+
+        // P5b: the code checker reads its message file once, here.
+        checker.Load();
+        Scroll = new Scroll();
+        FinalStage = FinalStage.Init;
+
         Stage = PartyStage.IntroTalking;
         KeypadStage = KeypadStage.In;
         Count = 0.0;
@@ -258,7 +286,7 @@ public sealed class PartyScene(SoundManager sound, SpriteBatch sprites, Random r
                 KeypadSection(ctx);
                 break;
             case PartyStage.FinalMessage:
-                FinalMessage();
+                FinalMessage(draw);
                 break;
         }
 
@@ -272,11 +300,52 @@ public sealed class PartyScene(SoundManager sound, SpriteBatch sprites, Random r
     public void Exit() { }
 
     /// <summary>
-    /// <c>final_message</c> (sceneParty.js:127-172): in P5a a hold, so only the explosions and particles update. P5b
-    /// fills this in.
+    /// <c>final_message</c> (sceneParty.js:127-172): <c>init</c> sets the scroll up with the opened message (nothing
+    /// draws that step), <c>display_message</c> scrolls it for 80 s, <c>lastlast</c> shows the final line forever.
     /// </summary>
-    private void FinalMessage()
+    private void FinalMessage(StepDrawList draw)
     {
+        if (FinalFirstStart)
+        {
+            Count = 0.0;
+            FinalStage = FinalStage.Init;
+            FinalFirstStart = false;
+        }
+
+        switch (FinalStage)
+        {
+            case FinalStage.Init:
+                Scroll.Setup(ScrollImage, 0.0, 0.0, 600.0, 450.0, 100.0, OpenedMessage ?? "", ScrollFont, ScrollFontSize,
+                    0f, 0.5f, 1f, 1f);
+                FinalStage = FinalStage.DisplayMessage;
+                break;
+
+            case FinalStage.DisplayMessage:
+                Count += FixedStepClock.StepSeconds;
+                if (Count > DurationDisplayMessage)
+                {
+                    Count = DurationDisplayMessage;
+                }
+
+                Scroll.DisplayScrolling(draw, Count / DurationDisplayMessage);
+                if (Count == DurationDisplayMessage)
+                {
+                    Count = 0.0;
+                    FinalStage = FinalStage.LastLast;
+                }
+
+                break;
+
+            case FinalStage.LastLast:
+                Count += FixedStepClock.StepSeconds;
+                if (Count > DurationLastLast)
+                {
+                    Count = DurationLastLast;
+                }
+
+                Scroll.DisplayFinal(draw, Count / DurationLastLast);
+                break;
+        }
     }
 
     /// <summary><c>keypad_section</c> (sceneParty.js:174-226).</summary>

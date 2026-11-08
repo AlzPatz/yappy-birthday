@@ -26,11 +26,15 @@ public interface ICodeCheck
 /// </summary>
 public interface ICodeChecker
 {
+    /// <summary>Called once when the Party is entered (P5b's <see cref="FileCodeChecker"/> reads its file here).</summary>
+    void Load() { }
+
     ICodeCheck Begin(string code);
 }
 
 /// <summary>
-/// The P5a stand-in the app uses until P5b's real checker lands: every code opens at once, with an empty message.
+/// The P5a stand-in: every code opens at once, with an empty message. The app uses <see cref="FileCodeChecker"/>
+/// since P5b; this remains for tests.
 /// </summary>
 public sealed class InstantOpenCodeChecker : ICodeChecker
 {

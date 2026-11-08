@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using YappyBirthday.Audio;
 using YappyBirthday.Graphics;
+using YappyBirthday.Scenes;
 
 namespace YappyBirthday.Tests;
 
@@ -57,6 +58,34 @@ public class AssetPathTests
         {
             var path = UnderBase(GameFonts.FntRelativePath(name));
             Assert.True(File.Exists(path), $"missing font {path}");
+        }
+    }
+
+    [Fact]
+    public void SecretMessage_PathAndCsprojLink()
+    {
+        // The single path definition: <AppContext.BaseDirectory>/assets/message/message.enc.
+        Assert.Equal(
+            Path.Combine(AppContext.BaseDirectory, "assets", "message", "message.enc"),
+            FileCodeChecker.DefaultPath);
+        Assert.Equal(UnderBase("assets/message/message.enc"), FileCodeChecker.DefaultPath);
+
+        // The repo root is the folder holding YappyBirthday.slnx above the test binaries.
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !File.Exists(Path.Combine(root.FullName, "YappyBirthday.slnx")))
+        {
+            root = root.Parent;
+        }
+
+        Assert.NotNull(root);
+        var csproj = File.ReadAllText(Path.Combine(root!.FullName, "src", "YappyBirthday", "YappyBirthday.csproj"));
+        Assert.Contains("Include=\"Secret\\*.enc\"", csproj);
+        Assert.Contains("Link=\"assets\\message\\%(Filename)%(Extension)\"", csproj);
+
+        // When the operator has added the file, the build copies it to the game's path.
+        if (File.Exists(Path.Combine(root.FullName, "src", "YappyBirthday", "Secret", "message.enc")))
+        {
+            Assert.True(File.Exists(FileCodeChecker.DefaultPath), $"missing {FileCodeChecker.DefaultPath}");
         }
     }
 

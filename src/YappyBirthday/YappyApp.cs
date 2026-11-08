@@ -91,13 +91,13 @@ public sealed class YappyApp : IApplication
 
     /// <summary>
     /// The scenes in Tab order: ClickToPlay (first, so the app starts there), Start, Game, Party, then the P1/P2
-    /// debug scene Smoke (Tab only). The Party gets the P5a stand-in <see cref="InstantOpenCodeChecker"/>, which opens
-    /// any code; P5b replaces it with the real checker.
+    /// debug scene Smoke (Tab only). The Party gets the real <see cref="FileCodeChecker"/> (P5b), which opens the
+    /// encrypted message at <see cref="FileCodeChecker.DefaultPath"/> or, without that file, a placeholder message.
     /// </summary>
     public static IReadOnlyList<IScene> CreateScenes(
         SoundManager sound, SpriteBatch sprites, GameCamera camera, Random random)
     {
-        var party = new PartyScene(sound, sprites, random, new InstantOpenCodeChecker());
+        var party = new PartyScene(sound, sprites, random, new FileCodeChecker(FileCodeChecker.DefaultPath));
         var game = new GameScene(camera, sound, sprites, random, party);
         var start = new StartScene(camera, sound, random, sprites, game);
         return

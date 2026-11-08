@@ -13,6 +13,10 @@
     <PackageReference Include="JAJ.Packages.MiniAudioEx" Version="3.3.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\YappyBirthday.Secret\YappyBirthday.Secret.csproj" />
+  </ItemGroup>
+
   <!--
     Assets are linked from the legacy game folder into the build output (not duplicated in the repo).
     Output layout: assets/audio/{fx,music}/..., assets/textures/..., assets/fonts/bubblegum/*.fnt|png.
@@ -35,6 +39,9 @@
     <None Include="..\..\yappybirthday.online\assets\fonts\*.png"
           Link="assets\textures\fonts\%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
+    <!-- The encrypted secret message (P5b). A wildcard, so a build without the file (it isn't in the repo until the
+         operator adds it) is not an error; the game reads assets/message/message.enc (FileCodeChecker.DefaultPath). -->
+    <None Include="Secret\*.enc" Link="assets\message\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

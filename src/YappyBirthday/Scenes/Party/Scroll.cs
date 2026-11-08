@@ -1,0 +1,162 @@
+using YappyBirthday.Graphics;
+
+namespace YappyBirthday.Scenes;
+
+/// <summary>
+/// The original <c>scroll.js</c>: the secret message's lines scroll up through the scroll's text box, then the final
+/// line is shown at its centre. Every number is the JS constant or formula; the colours are passed premultiplied as
+/// written. Fixed here: Q1 (the JS passed the raw "L"/"C"/"R" code to the draw call, so every line drew left-aligned;
+/// each line now uses <see cref="JustifyCode.FromCode"/>). An empty piece, or one starting with another character, is a
+/// Left line at <see cref="TextLeft"/> (the JS left its start x undefined).
+/// </summary>
+public sealed class Scroll
+{
+    // scroll.js:3-6, 28.
+    public const double LineSpacing = 1.5;
+    public const double PercentageAtFull = 0.9;
+    public const double FracFade = 0.1;
+    public const float ScrollDepth = 0.3f;
+    public const float TextDepth = 0.1f;
+    public const double MinBuffer = 5.0;
+
+    // The opacity ramp at the box's bottom and top, as a fraction of its height (scroll.js:61-114).
+    public const double Extra = 0.05;
+
+    /// <summary>One scrolling line.</summary>
+    public sealed record ScrollLine(string Text, double StartX, Justify Justify);
+
+    private string _image = "";
+    private string _font = "";
+    private float _fontSize;
+    private double _x, _y, _w, _h;
+    private float _r, _g, _b, _a;
+
+    public IReadOnlyList<ScrollLine> Lines { get; private set; } = [];
+
+    public string FinalText { get; private set; } = "";
+
+    public double Distance { get; private set; }
+
+    public IReadOnlyList<double> StartY { get; private set; } = [];
+
+    public double Bottom { get; private set; }
+
+    public double Top { get; private set; }
+
+    public double TextLeft { get; private set; }
+
+    public double TextRight { get; private set; }
+
+    public double TextCentre { get; private set; }
+
+    public int NumLines => Lines.Count;
+
+    private static double ScalingQuadIn(double f) => 1.0 - ((1.0 - f) * (1.0 - f));
+
+    /// <summary><c>setup</c> (scroll.js:8-59).</summary>
+    public void Setup(
+        string image, double x, double y, double w, double h, double border, string text, string font, float fontSize,
+        float r, float g, float b, float a)
+    {
+        _image = image;
+        _x = x;
+        _y = y;
+        _w = w;
+        _h = h;
+        _font = font;
+        _fontSize = fontSize;
+        (_r, _g, _b, _a) = (r, g, b, a);
+
+        Bottom = y - (0.5 * h);
+        Top = y + (0.5 * h);
+        TextLeft = x - (0.5 * w) + border;
+        TextRight = x + (0.5 * w) - border;
+        TextCentre = x;
+
+        var pieces = text.Split('-');
+        var last = pieces[^1];
+        FinalText = last.Length > 0 ? last[1..] : "";
+
+        var lines = new List<ScrollLine>(pieces.Length - 1);
+        var startY = new List<double>(pieces.Length - 1);
+        var spacing = LineSpacing * fontSize;
+        for (var l = 0; l < pieces.Length - 1; l++)
+        {
+            var piece = pieces[l];
+            var body = piece.Length > 0 ? piece[1..] : "";
+            if (piece.Length > 0 && piece[0] is 'L' or 'C' or 'R')
+            {
+                var startX = piece[0] switch
+                {
+                    'L' => TextLeft,
+                    'C' => TextCentre,
+                    _ => TextRight,
+                };
+                lines.Add(new ScrollLine(body, startX, JustifyCode.FromCode(piece[0])));
+            }
+            else
+            {
+                lines.Add(new ScrollLine(body, TextLeft, Justify.Left));
+            }
+
+            startY.Add(Bottom - (l * spacing));
+        }
+
+        Lines = lines;
+        StartY = startY;
+        Distance = (lines.Count * spacing) + h + fontSize + MinBuffer;
+    }
+
+    /// <summary><c>draw_scroll</c>: the scroll image at opacity <paramref name="o"/>.</summary>
+    public void DrawScroll(StepDrawList draw, double o)
+    {
+        var f = (float)o;
+        draw.Draw(_image, (float)_x, (float)_y, (float)_w, (float)_h, 0f, ScrollDepth, f, f, f, f, 0f, 0f, 1f, 1f);
+    }
+
+    /// <summary><c>display_scrolling</c> (scroll.js:61-114), Q1 fixed.</summary>
+    public void DisplayScrolling(StepDrawList draw, double frac)
+    {
+        if (frac < FracFade)
+        {
+            DrawScroll(draw, ScalingQuadIn(frac / FracFade));
+            return;
+        }
+
+        DrawScroll(draw, 1.0);
+        var f = (frac - FracFade) / PercentageAtFull;
+        for (var l = 0; l < Lines.Count; l++)
+        {
+            var line = Lines[l];
+            var yl = StartY[l] + (f * Distance);
+            var o = 0.0;
+            if (yl > Bottom && yl < Top)
+            {
+                var ft = (yl - Bottom) / _h;
+                if (ft <= Extra)
+                {
+                    o = ft / Extra;
+                }
+                else if (ft > 1.0 - Extra)
+                {
+                    o = 1.0 - ((ft - (1.0 - Extra)) / Extra);
+                }
+                else
+                {
+                    o = 1.0;
+                }
+            }
+
+            draw.DrawString(line.Text, _font, _fontSize, (float)line.StartX, (float)yl, TextDepth, line.Justify,
+                (float)(_r * o), (float)(_g * o), (float)(_b * o), (float)(_a * o));
+        }
+    }
+
+    /// <summary><c>display_final</c> (scroll.js:143-158): the scroll, then the final line centred.</summary>
+    public void DisplayFinal(StepDrawList draw, double frac)
+    {
+        DrawScroll(draw, 1.0);
+        draw.DrawString(FinalText, _font, _fontSize, (float)_x, (float)_y, TextDepth, Justify.Centre,
+            (float)(_r * frac), (float)(_g * frac), (float)(_b * frac), (float)(_a * frac));
+    }
+}

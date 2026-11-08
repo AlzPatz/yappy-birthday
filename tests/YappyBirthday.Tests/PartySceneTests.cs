@@ -3,6 +3,7 @@ using YappyBirthday.Audio;
 using YappyBirthday.Engine;
 using YappyBirthday.Graphics;
 using YappyBirthday.Scenes;
+using YappyBirthday.Secret;
 
 namespace YappyBirthday.Tests;
 
@@ -412,8 +413,9 @@ public class PartySceneTests
     }
 
     /// <summary>Runs to step 1906, keying 1, 2, 3, 4, backspace, 4, submit on steps 1900–1906.</summary>
-    private static Harness EnterCode(FakeCodeChecker checker)
+    private static Harness EnterCode(ICodeChecker checker)
     {
+        var fake = checker as FakeCodeChecker;
         var h = new Harness(checker);
         while (h.Step < 1899)
         {
@@ -449,14 +451,21 @@ public class PartySceneTests
             {
                 Assert.Equal(KeypadStage.Checking, h.Party.KeypadStage);
                 Assert.NotNull(h.Party.PendingCheck);
-                Assert.Equal(1, checker.BeginCount);
-                Assert.Equal("1234", checker.LastCode);
+                if (fake != null)
+                {
+                    Assert.Equal(1, fake.BeginCount);
+                    Assert.Equal("1234", fake.LastCode);
+                }
+
                 Assert.Equal(CodeText("1234", 1f, 1f, 1f), Assert.Single(Texts(d)));
             }
             else
             {
                 Assert.Equal(KeypadStage.Entry, h.Party.KeypadStage);
-                Assert.Equal(0, checker.BeginCount);
+                if (fake != null)
+                {
+                    Assert.Equal(0, fake.BeginCount);
+                }
             }
         }
 
@@ -526,7 +535,8 @@ public class PartySceneTests
 
         Assert.Equal((PartyStage.FinalMessage, 0.0, true), (h.Party.Stage, h.Party.Count, h.Party.FinalFirstStart));
 
-        // final_message in P5a holds: only explosions and particles draw.
+        // final_message's first step is init (P5b): it sets the scroll up and draws nothing, so only explosions and
+        // particles draw.
         d = h.Next();
         Assert.Equal(PartyStage.FinalMessage, h.StageBefore);
         Assert.Empty(Texts(d));
@@ -561,6 +571,209 @@ public class PartySceneTests
         Assert.Equal(KeypadStage.Entry, h.Party.KeypadStage);
         Assert.Equal(CodeText("wrong code", 1f, 0f, 0f), Assert.Single(Texts(last)));
         Assert.Equal(1, checker.BeginCount);
+    }
+
+    // P5b: a made-up message, encrypted with the made-up code EnterCode types.
+    private const string ScrollMessage = "LFirst line-CMiddle-RRight edge-L-CThe End";
+
+    private static string WriteMessageFile(DirectoryInfo dir, string code)
+    {
+        var path = Path.Combine(dir.FullName, "message.enc");
+        File.WriteAllBytes(path, SecretMessageFile.Encrypt(ScrollMessage, code, SecretMessageFile.MinIterations));
+        return path;
+    }
+
+    [Fact]
+    public void FinalMessage_Timeline_Steps1968To10000()
+    {
+        var dir = Directory.CreateTempSubdirectory("yappy-party-");
+        try
+        {
+            var checker = new FileCodeChecker(WriteMessageFile(dir, "1234"), work => Task.FromResult(work()));
+            var h = EnterCode(checker);
+            Assert.True(checker.HasFile);
+
+            var d = h.Next();
+            Assert.Equal(1907, h.Step);
+            Assert.Equal(new[] { 1907 }, h.PlaySteps("cheer"));
+            Assert.Equal(ScrollMessage, h.Party.OpenedMessage);
+
+            // The display_message timer: 4800 widened steps reach 80 (4799 don't); 60 reach 1 (59 don't).
+            Assert.Equal(80.0, CountAfter(4800, 80.0));
+            Assert.True(CountAfter(4799, 80.0) < 80.0);
+            Assert.Equal(1.0, CountAfter(60, 1.0));
+            Assert.True(CountAfter(59, 1.0) < 1.0);
+
+            while (h.Step < 10000)
+            {
+                d = h.Next();
+                var n = h.Step;
+                var scroll = Tex(d, "scroll");
+                var texts = Texts(d);
+
+                if (n < 1968)
+                {
+                    // The keypad's EXIT (1908–1967); final_message is set on 1967.
+                    Assert.Equal(PartyStage.Keypad, h.StageBefore);
+                    Assert.Equal(n == 1967 ? PartyStage.FinalMessage : PartyStage.Keypad, h.Party.Stage);
+                    Assert.Empty(scroll);
+                    Assert.Empty(texts);
+                    continue;
+                }
+
+                Assert.Equal(PartyStage.FinalMessage, h.StageBefore);
+                Assert.Equal(PartyStage.FinalMessage, h.Party.Stage);
+
+                if (n == 1968)
+                {
+                    // init: the scroll is set up with the opened message; nothing draws.
+                    Assert.Equal(FinalStage.DisplayMessage, h.Party.FinalStage);
+                    Assert.Equal(0.0, h.Party.Count);
+                    Assert.False(h.Party.FinalFirstStart);
+                    Assert.Empty(scroll);
+                    Assert.Empty(texts);
+                    Assert.Equal(4, h.Party.Scroll.NumLines);
+                    Assert.Equal("The End", h.Party.Scroll.FinalText);
+                    Assert.Equal(651.0, h.Party.Scroll.Distance);
+                    continue;
+                }
+
+                var q = Assert.Single(scroll);
+                Assert.Equal((0f, 0f, 600f, 450f, 0.3f), (q.X, q.Y, q.W, q.H, q.Depth));
+
+                if (n <= 6768)
+                {
+                    var frac = CountAfter(n - 1968, 80.0) / 80.0;
+                    if (n <= 2447)
+                    {
+                        // The scroll alone fades in (frac < 0.1).
+                        Assert.True(frac < 0.1, $"step {n}: frac {frac}");
+                        Assert.Equal((float)Quadin(frac / 0.1), q.A);
+                        Assert.True(q.A < 1f, $"step {n}: {q.A}");
+                        Assert.Empty(texts);
+                    }
+                    else
+                    {
+                        // The lines scroll: every line is submitted every step.
+                        Assert.True(frac >= 0.1, $"step {n}: frac {frac}");
+                        Assert.Equal(1f, q.A);
+                        Assert.Equal(new[] { "First line", "Middle", "Right edge", "" }, texts.Select(t => t.Text));
+                        var f = (frac - 0.1) / 0.9;
+                        Assert.Equal((float)(-225.0 + (f * 651.0)), texts[0].Y);
+                    }
+
+                    if (n < 6768)
+                    {
+                        Assert.Equal(FinalStage.DisplayMessage, h.Party.FinalStage);
+                        Assert.Equal(CountAfter(n - 1968, 80.0), h.Party.Count);
+                        Assert.True(h.Party.Count < 80.0);
+                    }
+                    else
+                    {
+                        // count == 80 on 6768: count 0, lastlast.
+                        Assert.Equal(80.0, CountAfter(n - 1968, 80.0));
+                        Assert.Equal((FinalStage.LastLast, 0.0), (h.Party.FinalStage, h.Party.Count));
+                    }
+                }
+                else
+                {
+                    // lastlast from 6769: the scroll at 1 and the final line fading in, then held at full alpha.
+                    Assert.Equal(FinalStage.LastLast, h.Party.FinalStage);
+                    Assert.Equal(1f, q.A);
+                    var t = Assert.Single(texts);
+                    var a = (float)(CountAfter(n - 6768, 1.0) / 1.0);
+                    Assert.Equal(new TextRequest(false, "The End", "bubblegum_32", 28f, 0f, 0f, 0.1f, Justify.Centre,
+                        0f, 0.5f * a, a, a), t);
+                    if (n < 6828)
+                    {
+                        Assert.True(t.A < 1f, $"step {n}: {t.A}");
+                    }
+                    else
+                    {
+                        Assert.Equal(1f, t.A);
+                        Assert.Equal(1.0, h.Party.Count);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void FinalMessage_WrongCodeFirst_ShowsWrongCode_NoMessage()
+    {
+        var dir = Directory.CreateTempSubdirectory("yappy-party-");
+        try
+        {
+            // The file opens with "4071"; EnterCode types "1234".
+            var checker = new FileCodeChecker(WriteMessageFile(dir, "4071"), work => Task.FromResult(work()));
+            var h = EnterCode(checker);
+
+            var d = h.Next();
+            Assert.Equal(new[] { 1907 }, h.PlaySteps("boo"));
+            Assert.Empty(h.PlaySteps("cheer"));
+            Assert.Equal((PartyStage.Keypad, KeypadStage.Entry), (h.Party.Stage, h.Party.KeypadStage));
+            Assert.Equal(CodeText("wrong code", 1f, 0f, 0f), Assert.Single(Texts(d)));
+            Assert.Null(h.Party.OpenedMessage);
+            Assert.Empty(h.Party.Scroll.Lines);
+            Assert.Equal(FinalStage.Init, h.Party.FinalStage);
+
+            for (var i = 0; i < 60; i++)
+            {
+                d = h.Next();
+                Assert.Equal(PartyStage.Keypad, h.Party.Stage);
+                Assert.Empty(Tex(d, "scroll"));
+            }
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void FinalMessage_MissingFile_AnyCodeShowsPlaceholder()
+    {
+        var dir = Directory.CreateTempSubdirectory("yappy-party-");
+        try
+        {
+            var checker = new FileCodeChecker(Path.Combine(dir.FullName, "message.enc"));
+            var h = EnterCode(checker);
+            Assert.False(checker.HasFile);
+
+            h.Next();
+            Assert.Equal(new[] { 1907 }, h.PlaySteps("cheer"));
+            Assert.Equal(FileCodeChecker.PlaceholderMessage, h.Party.OpenedMessage);
+
+            var pieces = FileCodeChecker.PlaceholderMessage.Split('-');
+            var expected = pieces[..^1].Select(p => p[1..]).ToArray();
+            var sawLines = false;
+            while (h.Step < 3000)
+            {
+                var d = h.Next();
+                if (h.Step >= 1968)
+                {
+                    Assert.Equal(PartyStage.FinalMessage, h.Party.Stage);
+                }
+
+                if (h.Step >= 2448)
+                {
+                    Assert.Equal(expected, Texts(d).Select(t => t.Text));
+                    sawLines = true;
+                }
+            }
+
+            Assert.True(sawLines);
+            Assert.Equal(expected, h.Party.Scroll.Lines.Select(l => l.Text));
+            Assert.Equal(pieces[^1][1..], h.Party.Scroll.FinalText);
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
     }
 
     [Fact]
