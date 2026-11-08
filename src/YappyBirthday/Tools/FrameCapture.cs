@@ -1,0 +1,109 @@
+using Yak2D;
+using YappyBirthday.Engine;
+
+namespace YappyBirthday.Tools;
+
+/// <summary>
+/// Saves the offscreen frame as &lt;dir&gt;/tick_&lt;N&gt;.png at the fixed-step ticks listed in <see cref="CaptureSettings"/>.
+/// When capture is off nothing is created and nothing is queued. The read-back callback may run on another
+/// thread, so the shared state is locked or volatile.
+/// </summary>
+public sealed class FrameCapture
+{
+    private readonly CaptureSettings _settings;
+    private readonly HashSet<int> _wanted;
+    private readonly List<int> _pendingThisFrame = [];
+    private readonly Queue<int[]> _inFlight = new();
+    private readonly object _gate = new();
+    private ISurfaceCopyStage? _stage;
+    private int _written;
+    private volatile bool _exitRequested;
+
+    public FrameCapture(CaptureSettings settings)
+    {
+        _settings = settings;
+        // Disabled settings carry no ticks, so this is empty when capture is off.
+        _wanted = new HashSet<int>(settings.Ticks);
+    }
+
+    /// <summary>True once the png for every listed tick has been written and YAPPY_SHOT_EXIT=1.</summary>
+    public bool ExitRequested => _exitRequested;
+
+    public void CreateResources(IServices services)
+    {
+        if (!_settings.Enabled || _wanted.Count == 0 || _settings.Directory is null)
+        {
+            return;
+        }
+
+        System.IO.Directory.CreateDirectory(_settings.Directory);
+        _stage = services.Stages.CreateSurfaceCopyDataStage(
+            (uint)CoordinateHelper.Width, (uint)CoordinateHelper.Height, OnSurfaceData);
+    }
+
+    /// <summary>Called after each completed fixed step with the number of steps done so far.</summary>
+    public void OnTick(int tick)
+    {
+        if (_wanted.Contains(tick))
+        {
+            _pendingThisFrame.Add(tick);
+        }
+    }
+
+    /// <summary>Queues one read-back of the offscreen target if a listed tick happened since the last frame.</summary>
+    public void Rendering(IRenderQueue queue, IRenderTarget offscreen)
+    {
+        if (_stage == null || _pendingThisFrame.Count == 0)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            _inFlight.Enqueue([.. _pendingThisFrame]);
+        }
+
+        _pendingThisFrame.Clear();
+        queue.CopySurfaceData(_stage, offscreen);
+    }
+
+    private void OnSurfaceData(TextureData data)
+    {
+        int[] ticks;
+        lock (_gate)
+        {
+            if (_inFlight.Count == 0)
+            {
+                return;
+            }
+
+            ticks = _inFlight.Dequeue();
+        }
+
+        try
+        {
+            var width = (int)data.Width;
+            var height = (int)data.Height;
+            // Rows are written in the order received (assumed top row first).
+            var bytes = PngWriter.ToBytes(data.Pixels, width, height);
+            foreach (var tick in ticks)
+            {
+                PngWriter.Write(Path.Combine(_settings.Directory!, $"tick_{tick}.png"), width, height, bytes);
+            }
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine($"frame capture failed for ticks {string.Join(",", ticks)}: {e}");
+        }
+
+        lock (_gate)
+        {
+            // Counted even when the write failed, so a bad directory cannot keep the app running forever.
+            _written += ticks.Length;
+            if (_settings.ExitAfterLast && _written >= _wanted.Count)
+            {
+                _exitRequested = true;
+            }
+        }
+    }
+}

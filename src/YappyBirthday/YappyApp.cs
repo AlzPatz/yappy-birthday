@@ -3,6 +3,7 @@ using YappyBirthday.Audio;
 using YappyBirthday.Engine;
 using YappyBirthday.Graphics;
 using YappyBirthday.Scenes;
+using YappyBirthday.Tools;
 
 namespace YappyBirthday;
 
@@ -27,6 +28,11 @@ public sealed class YappyApp : IApplication
     private IReadOnlyDictionary<string, BitmapFont> _fonts = null!;
     private SpriteBatch _sprites = null!;
     private Yak2DSpriteRenderer _renderer = null!;
+    // The scene is drawn here at 800x600, then copied 1:1 to the window, so frames can be read back for capture.
+    private IRenderTarget _offscreen = null!;
+    private readonly FrameCapture _capture = new(CaptureSettings.FromEnvironment());
+    // Completed fixed steps; tick N is the state after N steps (tick 60 = one second of logic).
+    private int _tick;
 
     // Asset locations, relative to the current directory (Program.cs sets it to AppContext.BaseDirectory).
     // Shared with AssetPathTests, which checks them against the build output.
@@ -81,6 +87,9 @@ public sealed class YappyApp : IApplication
         _stage = services.Stages.CreateDrawStage();
         // Virtual resolution 800x600, zoom 1: yak2d world/screen then matches the game's world pixels.
         _camera = services.Cameras.CreateCamera2D((uint)CoordinateHelper.Width, (uint)CoordinateHelper.Height, 1f);
+        _offscreen = services.Surfaces.CreateRenderTarget(
+            (uint)CoordinateHelper.Width, (uint)CoordinateHelper.Height, false, SamplerType.Point, 1);
+        _capture.CreateResources(services);
 
         if (!_scenes.Started)
         {
@@ -104,6 +113,8 @@ public sealed class YappyApp : IApplication
             _gameCamera.Reset();
             _scenes.Current.Update();
             _sound.Update(FixedStepClock.StepSeconds);
+            _tick++;
+            _capture.OnTick(_tick);
         }
 
         // Debug: cycle scenes.
@@ -112,7 +123,8 @@ public sealed class YappyApp : IApplication
             _scenes.Cycle();
         }
 
-        return true;
+        // False ends the yak2d loop: only once the last capture is written and YAPPY_SHOT_EXIT=1.
+        return !_capture.ExitRequested;
     }
 
     public void PreDrawing(IServices services, float timeSinceLastDrawSeconds, float timeSinceLastUpdateSeconds) { }
@@ -132,9 +144,11 @@ public sealed class YappyApp : IApplication
 
     public void Rendering(IRenderQueue queue, IRenderTarget windowRenderTarget)
     {
-        queue.ClearColour(windowRenderTarget, ClearColour);
-        queue.ClearDepth(windowRenderTarget);
-        queue.Draw(_stage, _camera, windowRenderTarget);
+        queue.ClearColour(_offscreen, ClearColour);
+        queue.ClearDepth(_offscreen);
+        queue.Draw(_stage, _camera, _offscreen);
+        _capture.Rendering(queue, _offscreen);
+        queue.Copy(_offscreen, windowRenderTarget);
     }
 
     public void Shutdown()
