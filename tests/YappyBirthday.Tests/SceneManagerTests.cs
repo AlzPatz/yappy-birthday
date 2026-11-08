@@ -1,3 +1,6 @@
+using YappyBirthday.Audio;
+using YappyBirthday.Engine;
+using YappyBirthday.Graphics;
 using YappyBirthday.Scenes;
 
 namespace YappyBirthday.Tests;
@@ -10,7 +13,7 @@ public class SceneManagerTests
 
         public void Enter() => log.Add($"Enter:{Name}");
 
-        public void Update() => log.Add($"Update:{Name}");
+        public void Update(StepContext ctx) => log.Add($"Update:{Name}");
 
         public void Draw(SceneDrawContext ctx) { }
 
@@ -49,8 +52,49 @@ public class SceneManagerTests
     [Fact]
     public void AppScenes_StubsExist()
     {
-        IScene[] stubs = [new StartScene(), new GameScene(), new PartyScene()];
+        var sound = new SoundManager(new FakeSoundBackend());
+        IScene[] stubs = [new StartScene(new GameCamera(), sound, new Random(1)), new GameScene(), new PartyScene()];
 
         Assert.Equal(new[] { "Start", "Game", "Party" }, stubs.Select(s => s.Name));
+    }
+
+    [Fact]
+    public void ChangeTo_IsDeferredUntilApplied()
+    {
+        var log = new List<string>();
+        var a = new RecordingScene("A", log);
+        var b = new RecordingScene("B", log);
+        var c = new RecordingScene("C", log);
+        var scenes = new SceneManager([a, b, c]);
+        scenes.Start();
+        log.Clear();
+
+        Assert.False(scenes.ApplyPendingChange());
+
+        scenes.ChangeTo(b);
+        scenes.ChangeTo(c); // replaces the pending B
+        Assert.Same(a, scenes.Current);
+        Assert.Empty(log);
+
+        Assert.True(scenes.ApplyPendingChange());
+        Assert.Same(c, scenes.Current);
+        Assert.Equal(new[] { "Exit:A", "Enter:C" }, log);
+
+        Assert.False(scenes.ApplyPendingChange());
+        Assert.Throws<ArgumentException>(() => scenes.ChangeTo(new RecordingScene("X", log)));
+    }
+
+    [Fact]
+    public void AppScenes_StartOnClickToPlay_InOrder()
+    {
+        var sound = new SoundManager(new FakeSoundBackend());
+        var sprites = new SpriteBatch(new Dictionary<string, BitmapFont>());
+        var list = YappyApp.CreateScenes(sound, sprites, new GameCamera(), new Random(1));
+
+        Assert.Equal(new[] { "ClickToPlay", "Start", "Game", "Party", "Smoke" }, list.Select(s => s.Name));
+
+        var scenes = new SceneManager(list);
+        scenes.Start();
+        Assert.Equal("ClickToPlay", scenes.Current.Name);
     }
 }

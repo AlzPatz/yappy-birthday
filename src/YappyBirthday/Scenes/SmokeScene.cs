@@ -29,7 +29,8 @@ public sealed class SmokeScene(SoundManager sound, SpriteBatch sprites) : IScene
 
     public void Enter() => sound.Play("bbboys");
 
-    public void Update()
+    // Debug scene: keeps drawing per frame in Draw(ctx); the step's draw list stays empty.
+    public void Update(StepContext ctx)
     {
         // 90°/s at the fixed 60 Hz step.
         _angleDeg += 1.5f;

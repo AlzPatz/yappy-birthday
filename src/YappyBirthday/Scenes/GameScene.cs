@@ -7,7 +7,7 @@ public sealed class GameScene : IScene
 
     public void Enter() { }
 
-    public void Update() { }
+    public void Update(StepContext ctx) { }
 
     public void Draw(SceneDrawContext ctx) { }
 

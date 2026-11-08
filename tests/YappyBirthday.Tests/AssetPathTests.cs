@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using YappyBirthday.Audio;
 using YappyBirthday.Graphics;
 
 namespace YappyBirthday.Tests;
@@ -31,6 +32,18 @@ public class AssetPathTests
         // from the csproj's extra assets/textures/fonts/ link, white/black pixels from assets/textures/system/.
         var missing = TextureTable.Files.Keys
             .Select(name => UnderBase(TextureTable.PathUnderRoot(YappyApp.TextureFolderRoot, name)))
+            .Where(path => !File.Exists(path))
+            .ToList();
+
+        Assert.Empty(missing);
+    }
+
+    [Fact]
+    public void EverySoundFile_ExistsUnderOutput()
+    {
+        // SoundTable.LoadAll loads Path.Combine(AppContext.BaseDirectory, "assets/audio/<file>").
+        var missing = SoundTable.Entries
+            .Select(e => UnderBase(SoundTable.PathUnderOutput(e.File)))
             .Where(path => !File.Exists(path))
             .ToList();
 

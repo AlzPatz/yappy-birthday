@@ -9,18 +9,20 @@ namespace YappyBirthday;
 
 /// <summary>
 /// The yak2d application shell: 800×600 window and virtual resolution, black clear, a fixed 60 Hz logic step
-/// in the original update order, Tab to cycle scenes (Smoke → Start → Game → Party → Smoke).
+/// in the original update order (<see cref="GameLoop"/>), the last step's draw list redrawn every frame, Tab to
+/// cycle scenes (ClickToPlay → Start → Game → Party → Smoke → ClickToPlay). The app starts on ClickToPlay.
 /// </summary>
 public sealed class YappyApp : IApplication
 {
     // graphics.js:110 clears to black; the 0.05 grey CRT variant is unused because the CRT effect is off.
     private static readonly Colour ClearColour = new(0f, 0f, 0f, 1f);
 
-    private readonly FixedStepClock _clock = new();
     private readonly GameCamera _gameCamera = new();
 
     private SoundManager _sound = null!;
     private SceneManager _scenes = null!;
+    private GameLoop _loop = null!;
+    private Random _random = null!;
     private IDrawStage _stage = null!;
     private ICamera2D _camera = null!;
     private ITexture _targetTexture = null!;
@@ -30,9 +32,8 @@ public sealed class YappyApp : IApplication
     private Yak2DSpriteRenderer _renderer = null!;
     // The scene is drawn here at 800x600, then copied 1:1 to the window, so frames can be read back for capture.
     private IRenderTarget _offscreen = null!;
+    // GameLoop.Tick counts completed fixed steps; tick N is the state after N steps (tick 60 = one second of logic).
     private readonly FrameCapture _capture = new(CaptureSettings.FromEnvironment());
-    // Completed fixed steps; tick N is the state after N steps (tick 60 = one second of logic).
-    private int _tick;
 
     // Asset locations, relative to the current directory (Program.cs sets it to AppContext.BaseDirectory).
     // Shared with AssetPathTests, which checks them against the build output.
@@ -42,9 +43,6 @@ public sealed class YappyApp : IApplication
     // yak2d's font base folder is everything before the last '/' of "<FontFolder>/<name>", and page pngs are
     // loaded from there; the csproj puts the BubbleGum files in assets/fonts/bubblegum/, so the name needs the folder.
     public const string FontName = "bubblegum/bubblegum";
-
-    private static string AudioPath(string relative) =>
-        Path.Combine(AppContext.BaseDirectory, "assets", "audio", relative);
 
     public StartupConfig Configure() => CreateStartupConfig();
 
@@ -76,21 +74,47 @@ public sealed class YappyApp : IApplication
         MiniAudioBackend.InitializeContext();
 
         _sound = new SoundManager(new MiniAudioBackend());
-        // Volumes and loop flags from game.js:60,75.
-        _sound.Load("bbboys", AudioPath(Path.Combine("music", "bbboys.mp3")), loop: true, volume: 0.7f);
-        _sound.Load("pop", AudioPath(Path.Combine("fx", "pop.wav")), loop: false, volume: 1.0f);
+        // Every sound in game.js:58-79, with its loop flag and volume.
+        SoundTable.LoadAll(_sound, AppContext.BaseDirectory);
 
         _fonts = GameFonts.Load(AppContext.BaseDirectory);
         _sprites = new SpriteBatch(_fonts);
 
-        _scenes = new SceneManager(
+        // Unseeded, as Math.random was.
+        _random = new Random();
+        _scenes = new SceneManager(CreateScenes(_sound, _sprites, _gameCamera, _random));
+        var input = new StepInput(AutoclickSettings.FromEnvironment().Ticks);
+        _loop = new GameLoop(_scenes, _sound, _gameCamera, input, _capture.OnTick);
+    }
+
+    /// <summary>
+    /// The scenes in Tab order: ClickToPlay (first, so the app starts there), Start, Game, Party, then the P1/P2
+    /// debug scene Smoke (Tab only).
+    /// </summary>
+    public static IReadOnlyList<IScene> CreateScenes(
+        SoundManager sound, SpriteBatch sprites, GameCamera camera, Random random)
+    {
+        var start = new StartScene(camera, sound, random);
+        return
         [
-            new SmokeScene(_sound, _sprites),
-            new StartScene(),
+            new ClickToPlayScene(camera, start),
+            start,
             new GameScene(),
             new PartyScene(),
-        ]);
+            new SmokeScene(sound, sprites),
+        ];
     }
+
+    // P4 wires pressed/held once yak2d's member names for them are confirmed; only the release edges and the
+    // position are fed today.
+    private static FrameInput SampleInput(IInput input) => new(
+        LeftPressed: false,
+        LeftReleased: input.WasMouseReleasedThisFrame(MouseButton.Left),
+        LeftHeld: false,
+        RightPressed: false,
+        RightReleased: input.WasMouseReleasedThisFrame(MouseButton.Right),
+        RightHeld: false,
+        MousePosition: input.MousePosition);
 
     public bool CreateResources(IServices services)
     {
@@ -120,16 +144,8 @@ public sealed class YappyApp : IApplication
         // MiniAudioEx requires AudioContext.Update() every frame.
         MiniAudioBackend.UpdateContext();
 
-        var steps = _clock.Advance(timeSinceLastUpdateSeconds);
-        for (var i = 0; i < steps; i++)
-        {
-            // Original order (logicObject.js:22-25): camera bounds first, then scene logic; fades advance after.
-            _gameCamera.Reset();
-            _scenes.Current.Update();
-            _sound.Update(FixedStepClock.StepSeconds);
-            _tick++;
-            _capture.OnTick(_tick);
-        }
+        // Whole fixed steps in the original order (logicObject.js:22-25); see GameLoop.
+        _loop.Frame(timeSinceLastUpdateSeconds, SampleInput(services.Input));
 
         // Debug: cycle scenes.
         if (services.Input.WasKeyReleasedThisFrame(KeyCode.Tab))
@@ -151,6 +167,8 @@ public sealed class YappyApp : IApplication
         float timeSinceLastDrawSeconds,
         float timeSinceLastUpdateSeconds)
     {
+        // The last step's requests, redrawn every frame (a frame with no step draws the same list again).
+        _loop.Requests.ReplayInto(_sprites);
         _scenes.Current.Draw(new SceneDrawContext(drawing, input, _stage, _targetTexture, _font, _sound));
         // The scene's sprite and text requests, sorted and given unique depths, go out after it has drawn.
         _renderer.Submit(drawing, _stage, _sprites.Flush());
