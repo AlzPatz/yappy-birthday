@@ -9,11 +9,12 @@ using YappyBirthday.Tools;
 namespace YappyBirthday.Tests;
 
 /// <summary>
-/// sceneGame.js up to passed_tutorials plus the game_start hold, driven from Enter step by step (seeded Random, fake
-/// sound backend, scripted input through StepInput and YAPPY_INPUT_SCRIPT's parser). "Step N" is the Nth Update after
-/// Enter. Expectations are computed here from the JS formulas with the same double step arithmetic.
+/// sceneGame.js driven from Enter step by step (seeded Random, fake sound backend, scripted input through StepInput and
+/// YAPPY_INPUT_SCRIPT's parser), in the GameLoop order (scene Update, sound Update, ApplyPendingChange). "Step N" is
+/// the Nth Update after Enter. Expectations are computed here from the JS formulas with the same double step
+/// arithmetic. The round itself (game_start_cy to the Party) is in GameSceneRoundTests.cs.
 /// </summary>
-public class GameSceneTests
+public partial class GameSceneTests
 {
     private static readonly double S = FixedStepClock.StepSeconds;
 
@@ -52,8 +53,9 @@ public class GameSceneTests
             Sound = new SoundManager(Backend);
             SoundTable.LoadAll(Sound, "/any");
             Sprites = new SpriteBatch(GameFonts.Load(AppContext.BaseDirectory));
-            Scene = new GameScene(Camera, Sound, Sprites, new Random(31337));
-            _scenes = new SceneManager([Scene]);
+            Party = new PartyScene();
+            Scene = new GameScene(Camera, Sound, Sprites, new Random(31337), Party);
+            _scenes = new SceneManager([Scene, Party]);
             var env = new Hashtable();
             if (script is not null)
             {
@@ -75,9 +77,16 @@ public class GameSceneTests
 
         public GameScene Scene { get; }
 
+        public PartyScene Party { get; }
+
+        public IScene Current => _scenes.Current;
+
         public int Step { get; private set; }
 
         public GameStage StageBefore { get; private set; }
+
+        /// <summary>The camera position at the end of the last step's scene Update (the render camera).</summary>
+        public Vector2 CameraAfterUpdate { get; private set; }
 
         public StepDrawList Next()
         {
@@ -87,8 +96,10 @@ public class GameSceneTests
             var state = _input.Consume(Step);
             StageBefore = Scene.Stage;
             var draw = new StepDrawList();
-            Scene.Update(new StepContext(state, draw, _scenes));
+            _scenes.Current.Update(new StepContext(state, draw, _scenes));
+            CameraAfterUpdate = Camera.Position;
             Sound.Update(FixedStepClock.StepSeconds);
+            _scenes.ApplyPendingChange();
             CollectPlays();
             return draw;
         }
@@ -112,6 +123,14 @@ public class GameSceneTests
     private static List<SpriteRequest> Sprites(StepDrawList d) => d.Requests.OfType<SpriteRequest>().ToList();
 
     private static IEnumerable<SpriteRequest> Tex(StepDrawList d, string tex) => Sprites(d).Where(q => q.Tex == tex);
+
+    /// <summary>
+    /// The background fireworks' textures: a rocket may launch on any step (chance 0.01, mainScreen.js:55), so exact
+    /// draw-order assertions leave these out.
+    /// </summary>
+    private static readonly string[] Fx = ["firework", "star-small", "bg_particle"];
+
+    private static List<SpriteRequest> NonFx(StepDrawList d) => Sprites(d).Where(q => !Fx.Contains(q.Tex)).ToList();
 
     private static SpriteRequest Plain(string tex, float x, float y, float w, float h, float depth) =>
         new(false, tex, x, y, w, h, 0f, depth, 1f, 1f, 1f, 1f, 0f, 0f, 1f, 1f);
@@ -205,7 +224,7 @@ public class GameSceneTests
                 // Update order (sceneGame.js:123-133): superbrown (still), sky, landscape, castle, level, then the stage.
                 Assert.Equal(
                     StillRig.Concat(SceneryOrder).Append("whitepixel"),
-                    Sprites(d).Select(q => q.Tex));
+                    NonFx(d).Select(q => q.Tex));
 
                 var f = S / 5.0;
                 var camY = 200.0 + (Quadin(f) * (0.0 - 200.0));
@@ -289,7 +308,7 @@ public class GameSceneTests
     private const string TargetShot = "719:release,730:release,791:move=780/270,800:press,860:release";
 
     [Fact]
-    public void Tutorial_TimelineThenTargetShot_ThenGameStartHold()
+    public void Tutorial_TimelineThenTargetShot_ThenGameStartCy()
     {
         var h = new Harness(TargetShot);
         var s = h.Scene;
@@ -435,21 +454,30 @@ public class GameSceneTests
                 Assert.Equal((GameStage.GameStart, 0.0), (s.Stage, s.Count));
             }
 
-            if (n > 1078)
+            if (n == 1079)
             {
-                // The hold: only the common draws (scenery, superbrown still, active arrows).
-                Assert.Equal(GameStage.GameStart, s.Stage);
-                var active = s.Arrows.Arrows.Count(a => a.Active);
-                var expected = StillRig.Concat(SceneryOrder).Concat(Enumerable.Repeat("arrow", active))
-                    .OrderBy(t => t, StringComparer.Ordinal);
-                Assert.Equal(expected, Sprites(d).Select(q => q.Tex).OrderBy(t => t, StringComparer.Ordinal));
-                Assert.Empty(d.Requests.OfType<TextRequest>());
-                Assert.Equal(1, active);
+                // game_start runs once (sceneGame.js:287-297): game_start_cy, count 0, CY talks. No stage draw.
+                Assert.Equal(GameStage.GameStart, h.StageBefore);
+                Assert.Equal((GameStage.GameStartCy, 0.0), (s.Stage, s.Count));
+                Assert.Equal(new[] { 360, 1079 }, h.PlaySteps("talking_cy"));
+                Assert.Empty(Tex(d, "cy-introface"));
+            }
+
+            if (n >= 1080)
+            {
+                // game_start_cy: CY in over the first 20 % of the 12 s (sceneGame.js:306-309).
+                Assert.Equal(GameStage.GameStartCy, s.Stage);
+                var f = CountAfter(n - 1079, 12.0) / 12.0;
+                var cy = Assert.Single(Tex(d, "cy-introface"));
+                var expected = f <= 0.2 ? f / 0.2 : 1.0;
+                Near(-300.0 + 400.0 + -635.2 + (Quadin(expected) * (-232.0 - -635.2)), cy.Y, 1e-3);
+                Assert.Equal(f > 0.2, Tex(d, "speechbubble").Any());
+                Assert.Equal(1, s.Arrows.Arrows.Count(a => a.Active));
             }
         }
 
         Assert.Equal(new[] { 0 }, h.PlaySteps("toejam_2"));
-        Assert.Equal(new[] { 360 }, h.PlaySteps("talking_cy"));
+        Assert.Equal(new[] { 360, 1079 }, h.PlaySteps("talking_cy"));
         Assert.Equal(new[] { 730 }, h.PlaySteps("select"));
         Assert.Equal(new[] { 861 }, h.PlaySteps("bow_release"));
         Assert.Equal(new[] { 898 }, h.PlaySteps("keypad_beep"));

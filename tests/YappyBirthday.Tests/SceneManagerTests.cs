@@ -55,7 +55,7 @@ public class SceneManagerTests
         var sound = new SoundManager(new FakeSoundBackend());
         var sprites = new SpriteBatch(new Dictionary<string, BitmapFont>());
         var camera = new GameCamera();
-        var game = new GameScene(camera, sound, sprites, new Random(1));
+        var game = new GameScene(camera, sound, sprites, new Random(1), new PartyScene());
         IScene[] stubs = [new StartScene(camera, sound, new Random(1), sprites, game), game, new PartyScene()];
 
         Assert.Equal(new[] { "Start", "Game", "Party" }, stubs.Select(s => s.Name));
@@ -95,6 +95,9 @@ public class SceneManagerTests
         var list = YappyApp.CreateScenes(sound, sprites, new GameCamera(), new Random(1));
 
         Assert.Equal(new[] { "ClickToPlay", "Start", "Game", "Party", "Smoke" }, list.Select(s => s.Name));
+
+        // The Game changes to the very PartyScene listed here (sceneGame.js:117).
+        Assert.Same(list[3], Assert.IsType<GameScene>(list[2]).Party);
 
         var scenes = new SceneManager(list);
         scenes.Start();

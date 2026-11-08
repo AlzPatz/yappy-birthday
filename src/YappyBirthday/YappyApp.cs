@@ -96,14 +96,15 @@ public sealed class YappyApp : IApplication
     public static IReadOnlyList<IScene> CreateScenes(
         SoundManager sound, SpriteBatch sprites, GameCamera camera, Random random)
     {
-        var game = new GameScene(camera, sound, sprites, random);
+        var party = new PartyScene();
+        var game = new GameScene(camera, sound, sprites, random, party);
         var start = new StartScene(camera, sound, random, sprites, game);
         return
         [
             new ClickToPlayScene(camera, start),
             start,
             game,
-            new PartyScene(),
+            party,
             new SmokeScene(sound, sprites),
         ];
     }
