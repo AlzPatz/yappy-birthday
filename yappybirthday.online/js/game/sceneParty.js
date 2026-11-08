@@ -196,7 +196,7 @@ sceneParty.prototype.keypad_section = function() {
 			this.keypad.display_code();
 		break;
 		case "CHECKING":
-			if(this.keypad.input_code == "000000000000") { // REDACTED: real code removed
+			if(this.keypad.input_code == "0000") { // REDACTED: real code removed
 				this.keypad_stage = "EXIT";
 				this.count = 0.0;
 				sound.play("cheer");
