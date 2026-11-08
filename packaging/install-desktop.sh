@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Adds (or with --uninstall removes) a per-user menu entry for the release folder this script lives in. No root needed.
+set -euo pipefail
+
+dir=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+target="${XDG_DATA_HOME:-$HOME/.local/share}/applications/yappy-birthday.desktop"
+
+case "${1:-}" in
+    --uninstall)
+        rm -f "$target"
+        echo "removed $target"
+        exit 0
+        ;;
+    "")
+        mkdir -p "${target%/*}"
+        while IFS= read -r line || [ -n "$line" ]; do
+            # The quoted replacement keeps a '&' in the folder name literal (bash 5.2 patsub_replacement).
+            printf '%s\n' "${line//@APPDIR@/"$dir"}"
+        done < "$dir/yappy-birthday.desktop.in" > "$target"
+        echo "$target"
+        ;;
+    *)
+        echo "usage: bash install-desktop.sh [--uninstall]" >&2
+        exit 2
+        ;;
+esac

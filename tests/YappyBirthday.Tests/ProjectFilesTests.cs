@@ -1,0 +1,92 @@
+using System.Text.RegularExpressions;
+
+namespace YappyBirthday.Tests;
+
+/// <summary>Repo-level rules (P6b): no RuntimeIdentifier, exact package versions, README contents, ignored dist/.</summary>
+public class ProjectFilesTests
+{
+    private static readonly Regex PackageVersion =
+        new("<PackageReference\\b[^>]*\\bVersion=\"([^\"]*)\"", RegexOptions.Compiled);
+
+    private static readonly Regex PlainVersion = new("^[0-9]+\\.[0-9]+\\.[0-9]+$", RegexOptions.Compiled);
+
+    private static readonly Regex YappyConstant = new("\"(YAPPY_[A-Z0-9_]+)\"", RegexOptions.Compiled);
+
+    /// <summary>Files under <paramref name="folder"/> matching <paramref name="pattern"/>, skipping bin/ and obj/.</summary>
+    private static IEnumerable<string> SourceFiles(string folder, string pattern) =>
+        Directory.GetFiles(folder, pattern, SearchOption.AllDirectories)
+            .Where(f =>
+            {
+                var parts = Path.GetRelativePath(folder, f).Split(Path.DirectorySeparatorChar);
+                return !parts.Contains("bin") && !parts.Contains("obj");
+            });
+
+    private static List<string> AllProjects()
+    {
+        var root = RepoRoot.Find();
+        return new[] { "src", "tools", "tests" }
+            .SelectMany(d => SourceFiles(Path.Combine(root, d), "*.csproj"))
+            .ToList();
+    }
+
+    [Fact]
+    public void Projects_SetNoRuntimeIdentifier_AndPinExactVersions()
+    {
+        var projects = AllProjects();
+        Assert.NotEmpty(projects);
+
+        var versions = 0;
+        foreach (var project in projects)
+        {
+            var text = File.ReadAllText(project);
+            foreach (var forbidden in new[] { "<RuntimeIdentifier", "<RuntimeIdentifiers", "<SelfContained" })
+            {
+                Assert.False(text.Contains(forbidden, StringComparison.Ordinal), $"{project} contains {forbidden}");
+            }
+
+            foreach (Match m in PackageVersion.Matches(text))
+            {
+                versions++;
+                Assert.True(PlainVersion.IsMatch(m.Groups[1].Value), $"{project}: version '{m.Groups[1].Value}'");
+            }
+        }
+
+        Assert.True(versions > 0, "no PackageReference versions found");
+    }
+
+    [Fact]
+    public void Readme_HoldsCommandsAndEveryYappySwitch()
+    {
+        var root = RepoRoot.Find();
+        var readme = File.ReadAllText(Path.Combine(root, "README.md"));
+
+        foreach (var required in new[]
+                 {
+                     "dotnet test YappyBirthday.slnx -p:NuGetAudit=false",
+                     "dotnet run --project src/YappyBirthday",
+                     "bash packaging/publish.sh",
+                     "install-desktop.sh",
+                     "dotnet-sdk-10.0",
+                     "dotnet-runtime-10.0",
+                 })
+        {
+            Assert.True(readme.Contains(required, StringComparison.Ordinal), $"README.md lacks '{required}'");
+        }
+
+        var switches = SourceFiles(Path.Combine(root, "src"), "*.cs")
+            .SelectMany(f => YappyConstant.Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value))
+            .Distinct()
+            .ToList();
+        Assert.NotEmpty(switches);
+
+        var missing = switches.Where(s => !readme.Contains(s, StringComparison.Ordinal)).ToList();
+        Assert.Empty(missing);
+    }
+
+    [Fact]
+    public void Gitignore_HoldsDist()
+    {
+        var lines = File.ReadAllLines(Path.Combine(RepoRoot.Find(), ".gitignore")).Select(l => l.Trim());
+        Assert.Contains("dist/", lines);
+    }
+}

@@ -6,6 +6,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>YappyBirthday</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>Yap-py Birthday!</Product>
+    <AssemblyTitle>Yap-py Birthday!</AssemblyTitle>
   </PropertyGroup>
 
   <ItemGroup>
@@ -42,6 +45,19 @@
     <!-- The encrypted secret message (P5b). A wildcard, so a build without the file (it isn't in the repo until the
          operator adds it) is not an error; the game reads assets/message/message.enc (FileCodeChecker.DefaultPath). -->
     <None Include="Secret\*.enc" Link="assets\message\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Linux release extras (P6b): launcher, menu-entry template, its install script and the page's favicon as the
+       menu icon. Flat in the output and publish folders (not under assets\); packaging/publish.sh sets the exec bits. -->
+  <ItemGroup>
+    <None Include="..\..\packaging\yappy-birthday" Link="yappy-birthday"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\packaging\yappy-birthday.desktop.in" Link="yappy-birthday.desktop.in"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\packaging\install-desktop.sh" Link="install-desktop.sh"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\yappybirthday.online\favicon-196x196.png" Link="yappy-birthday.png"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
