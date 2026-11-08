@@ -55,8 +55,9 @@ public class SceneManagerTests
         var sound = new SoundManager(new FakeSoundBackend());
         var sprites = new SpriteBatch(new Dictionary<string, BitmapFont>());
         var camera = new GameCamera();
-        var game = new GameScene(camera, sound, sprites, new Random(1), new PartyScene());
-        IScene[] stubs = [new StartScene(camera, sound, new Random(1), sprites, game), game, new PartyScene()];
+        var party = new PartyScene(sound, sprites, new Random(1), new InstantOpenCodeChecker());
+        var game = new GameScene(camera, sound, sprites, new Random(1), party);
+        IScene[] stubs = [new StartScene(camera, sound, new Random(1), sprites, game), game, party];
 
         Assert.Equal(new[] { "Start", "Game", "Party" }, stubs.Select(s => s.Name));
     }

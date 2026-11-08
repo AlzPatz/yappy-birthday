@@ -100,8 +100,7 @@ public sealed class SimpleFirework(FireworkManager manager, int index)
         // simpleFirework.js:68-71, 78-80.
         if (pop)
         {
-            manager.Explosions.Trigger(X, Y, FireworkManager.ExploMinV, FireworkManager.ExploMaxV,
-                FireworkManager.ExploMaxRot);
+            manager.Explosions.Trigger(X, Y, manager.ExploMinV, manager.ExploMaxV, FireworkManager.ExploMaxRot);
             Active = false;
         }
     }
@@ -117,9 +116,11 @@ public sealed class FireworkManager(ParticleManager particles, ExplosionManager 
     // fireworkManager.js:6.
     public const int MaxNum = 50;
 
-    // fireworkManager.js:8-10.
-    public const double ExploMinV = 40.0;
-    public const double ExploMaxV = 80.0;
+    // fireworkManager.js:8-9: the Game's explosion speeds (the Game never changes them).
+    public const double DefaultExploMinV = 40.0;
+    public const double DefaultExploMaxV = 80.0;
+
+    // fireworkManager.js:10.
     public const double ExploMaxRot = 10.0;
 
     // fireworkManager.js:40.
@@ -152,6 +153,21 @@ public sealed class FireworkManager(ParticleManager particles, ExplosionManager 
     public double Chance { get; private set; }
     public double FwWidth { get; private set; }
     public double FwHeight { get; private set; }
+
+    /// <summary><c>explo_min_v</c>: set in the JS constructor (fireworkManager.js:8), so <see cref="Init"/> keeps it.</summary>
+    public double ExploMinV { get; private set; } = DefaultExploMinV;
+
+    /// <summary><c>explo_max_v</c>: set in the JS constructor (fireworkManager.js:9), so <see cref="Init"/> keeps it.</summary>
+    public double ExploMaxV { get; private set; } = DefaultExploMaxV;
+
+    /// <summary>
+    /// The Party's writes of <c>explo_min_v</c> / <c>explo_max_v</c> after <c>init</c> (sceneParty.js:98-99).
+    /// </summary>
+    public void SetExplosionSpeeds(double minV, double maxV)
+    {
+        ExploMinV = minV;
+        ExploMaxV = maxV;
+    }
 
     /// <summary><c>init(...)</c> (fireworkManager.js:13-43): the settings and 50 inactive rockets.</summary>
     public void Init(

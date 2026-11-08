@@ -23,7 +23,8 @@ public class ClickToPlaySceneTests
     private static StartScene Start(GameCamera camera, SoundManager sound)
     {
         var sprites = new SpriteBatch(new Dictionary<string, BitmapFont>());
-        return new(camera, sound, new Random(1), sprites, new GameScene(camera, sound, sprites, new Random(1), new PartyScene()));
+        var party = new PartyScene(sound, sprites, new Random(1), new InstantOpenCodeChecker());
+        return new(camera, sound, new Random(1), sprites, new GameScene(camera, sound, sprites, new Random(1), party));
     }
 
     [Fact]

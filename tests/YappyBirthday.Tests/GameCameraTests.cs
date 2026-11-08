@@ -95,7 +95,8 @@ public class GameCameraTests
         var sound = new SoundManager(backend);
         SoundTable.LoadAll(sound, "/any");
         var sprites = new SpriteBatch(GameFonts.Load(AppContext.BaseDirectory));
-        var game = new GameScene(camera, sound, sprites, new Random(1), new PartyScene());
+        var game = new GameScene(camera, sound, sprites, new Random(1),
+            new PartyScene(sound, sprites, new Random(1), new InstantOpenCodeChecker()));
         var start = new StartScene(camera, sound, new Random(7), sprites, game);
         var click = new ClickToPlayScene(camera, start);
         var smoke = new SmokeScene(sound, sprites);

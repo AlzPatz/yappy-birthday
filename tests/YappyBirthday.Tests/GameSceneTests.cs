@@ -53,7 +53,7 @@ public partial class GameSceneTests
             Sound = new SoundManager(Backend);
             SoundTable.LoadAll(Sound, "/any");
             Sprites = new SpriteBatch(GameFonts.Load(AppContext.BaseDirectory));
-            Party = new PartyScene();
+            Party = new PartyScene(Sound, Sprites, new Random(31337), new InstantOpenCodeChecker());
             Scene = new GameScene(Camera, Sound, Sprites, new Random(31337), Party);
             _scenes = new SceneManager([Scene, Party]);
             var env = new Hashtable();
