@@ -136,4 +136,25 @@ public class WindowLayoutTests
     {
         Assert.Equal(64, WindowLayout.TitleBarAllowance);
     }
+
+    [Fact]
+    public void MinWindowSize_Is400x300_HalfTheGame_4By3()
+    {
+        Assert.Equal(400, WindowLayout.MinWindowWidth);
+        Assert.Equal(300, WindowLayout.MinWindowHeight);
+        Assert.Equal(800, WindowLayout.MinWindowWidth * 2);
+        Assert.Equal(600, WindowLayout.MinWindowHeight * 2);
+        Assert.Equal(WindowLayout.MinWindowWidth * 3, WindowLayout.MinWindowHeight * 4);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1366, 728)]
+    [InlineData(3840, 2112)]
+    public void DefaultSize_NeverBelowMinimum(int usableW, int usableH)
+    {
+        var n = WindowLayout.DefaultScale(usableW, usableH);
+        Assert.True(800 * n >= WindowLayout.MinWindowWidth);
+        Assert.True(600 * n >= WindowLayout.MinWindowHeight);
+    }
 }

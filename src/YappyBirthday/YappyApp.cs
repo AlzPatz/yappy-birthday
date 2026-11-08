@@ -223,6 +223,7 @@ public sealed class YappyApp : IApplication
         if (!_window.CheckMode && !_defaultSizeApplied)
         {
             _defaultSizeApplied = true;
+            SetMinimumWindowSize();
             var display = services.Display;
             var bounds = UsableBoundsForWindow(
                 display.WindowPositionX,
@@ -250,9 +251,38 @@ public sealed class YappyApp : IApplication
     }
 
     /// <summary>
+    /// Sets the SDL window's minimum size to <see cref="WindowLayout.MinWindowWidth"/>×<see cref="WindowLayout.MinWindowHeight"/>
+    /// in SDL window units (yak2d has no window-size API), so a corner drag can't shrink the window to nothing.
+    /// SDL numbers windows from 1 and this app has one, so the first non-null window for ids 1..8 is used. Called only
+    /// from <see cref="CreateResources"/>, after the window exists. Any failure (no window, exception) is silent: the
+    /// game then runs without a minimum. The default size is never below the minimum (DefaultScale is at least 1, so
+    /// at least 800×600), so it needs no clamp.
+    /// </summary>
+    private static unsafe void SetMinimumWindowSize()
+    {
+        try
+        {
+            var sdl = global::Silk.NET.SDL.SdlProvider.SDL.Value;
+            for (uint id = 1; id <= 8; id++)
+            {
+                var window = sdl.GetWindowFromID(id);
+                if (window != null)
+                {
+                    sdl.SetWindowMinimumSize(window, WindowLayout.MinWindowWidth, WindowLayout.MinWindowHeight);
+                    return;
+                }
+            }
+        }
+        catch
+        {
+            // Silent by design: no minimum size.
+        }
+    }
+
+    /// <summary>
     /// The usable area of the monitor holding the window's centre, else display 0, from SDL (yak2d has no
     /// monitor API), in the SDL/X11 window's own pixel units (under Wayland via Xwayland that is Xwayland's scaled
-    /// space, not the panel's pixels), clamped to that monitor's bounds by <see cref="WindowLayout.ClampToDisplay"/>. The only Silk.NET call in the app; called only from <see cref="CreateResources"/>, after the
+    /// space, not the panel's pixels), clamped to that monitor's bounds by <see cref="WindowLayout.ClampToDisplay"/>. Called only from <see cref="CreateResources"/>, after the
     /// window exists. Any failure or exception gives null.
     /// </summary>
     private static (int X, int Y, int W, int H)? UsableBoundsForWindow(int windowX, int windowY, int windowW, int windowH)

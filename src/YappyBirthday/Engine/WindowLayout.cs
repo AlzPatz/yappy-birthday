@@ -14,6 +14,15 @@ public sealed record WindowLayout(int WindowWidth, int WindowHeight, int X, int 
     /// <summary>Height kept free for the window's title bar when picking the default size.</summary>
     public const int TitleBarAllowance = 64;
 
+    /// <summary>
+    /// The smallest window width a drag can reach, in SDL window units: half the 800-wide game (4:3 with
+    /// <see cref="MinWindowHeight"/>), so a corner drag can't collapse the window to nothing (0ef5be5e).
+    /// </summary>
+    public const int MinWindowWidth = 400;
+
+    /// <summary>The smallest window height a drag can reach: half the 600-high game.</summary>
+    public const int MinWindowHeight = 300;
+
     private const int GameWidth = (int)CoordinateHelper.Width;
     private const int GameHeight = (int)CoordinateHelper.Height;
 
