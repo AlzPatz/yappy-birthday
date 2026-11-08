@@ -66,6 +66,20 @@ public sealed class SoundManager(ISoundBackend backend)
         }
     }
 
+    /// <summary>
+    /// Hard cut for the debug Tab skip: drops every running fade first (so no later <see cref="Update"/> touches a
+    /// sound), then stops every loaded sound. Volumes and loop settings are left as they are; <see cref="Play"/>
+    /// works afterwards as before.
+    /// </summary>
+    public void StopAll()
+    {
+        _fades.Clear();
+        foreach (var name in _names)
+        {
+            _backend.Stop(name);
+        }
+    }
+
     /// <summary>MiniAudioEx has no pause; this stops the sound (documented divergence, unused by the game).</summary>
     public void Pause(string name) => Stop(name);
 

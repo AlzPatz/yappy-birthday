@@ -127,14 +127,60 @@ public class SceneManagerTests
         var log = new List<string>();
         var scenes = new SceneManager([new RecordingScene("A", log), new RecordingScene("B", log), new RecordingScene("C", log)]);
         scenes.Start();
+        var sound = new SoundManager(new FakeSoundBackend());
 
-        YappyApp.HandleDebugKeys(debugEnabled: false, tabReleased: true, scenes);
+        YappyApp.HandleDebugKeys(debugEnabled: false, tabReleased: true, scenes, sound);
         Assert.Equal("A", scenes.Current.Name);
 
-        YappyApp.HandleDebugKeys(debugEnabled: true, tabReleased: false, scenes);
+        YappyApp.HandleDebugKeys(debugEnabled: true, tabReleased: false, scenes, sound);
         Assert.Equal("A", scenes.Current.Name);
 
-        YappyApp.HandleDebugKeys(debugEnabled: true, tabReleased: true, scenes);
+        YappyApp.HandleDebugKeys(debugEnabled: true, tabReleased: true, scenes, sound);
         Assert.Equal("B", scenes.Current.Name);
+    }
+
+    [Fact]
+    public void HandleDebugKeys_TabSkip_StopsEverySoundBeforeNextSceneEnters()
+    {
+        var camera = new GameCamera();
+        var backend = new FakeSoundBackend();
+        var sound = new SoundManager(backend);
+        SoundTable.LoadAll(sound, "/any");
+        var sprites = new SpriteBatch(GameFonts.Load(AppContext.BaseDirectory));
+        var game = new GameScene(camera, sound, sprites, new Random(1),
+            new PartyScene(sound, sprites, new Random(1), new InstantOpenCodeChecker()));
+        var start = new StartScene(camera, sound, new Random(12345), sprites, game);
+        var scenes = new SceneManager([start, game]);
+        scenes.Start();
+
+        // Drive the Start scene until its music (toejam_1) is playing.
+        for (var k = 0; k < 2000 && backend.PlayCount("toejam_1") == 0; k++)
+        {
+            camera.Reset();
+            scenes.Current.Update(new StepContext(default, new StepDrawList(), scenes));
+        }
+
+        Assert.Equal(1, backend.PlayCount("toejam_1"));
+
+        // Debug off, or no Tab release: no stop sent, scene unchanged.
+        var before = backend.Calls.Count;
+        YappyApp.HandleDebugKeys(debugEnabled: false, tabReleased: true, scenes, sound);
+        YappyApp.HandleDebugKeys(debugEnabled: true, tabReleased: false, scenes, sound);
+        Assert.Same(start, scenes.Current);
+        Assert.Equal(before, backend.Calls.Count);
+
+        // Tab skip: a stop for every loaded sound, all before the Game's Enter plays toejam_2.
+        YappyApp.HandleDebugKeys(debugEnabled: true, tabReleased: true, scenes, sound);
+        Assert.Same(game, scenes.Current);
+
+        var skip = backend.Calls.Skip(before).ToList();
+        var firstPlay = skip.FindIndex(c => c.StartsWith("Play:", StringComparison.Ordinal));
+        Assert.Equal("Play:toejam_2", skip[firstPlay]);
+        var stops = skip.Take(firstPlay).Where(c => c.StartsWith("Stop:", StringComparison.Ordinal)).ToList();
+        Assert.Equal(
+            SoundTable.Entries.Select(e => "Stop:" + e.Name).OrderBy(c => c, StringComparer.Ordinal),
+            stops.OrderBy(c => c, StringComparer.Ordinal));
+        Assert.Contains("Stop:toejam_1", stops);
+        Assert.DoesNotContain(skip.Skip(firstPlay), c => c.StartsWith("Stop:", StringComparison.Ordinal));
     }
 }

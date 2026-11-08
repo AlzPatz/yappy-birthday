@@ -139,11 +139,15 @@ public sealed class YappyApp : IApplication
         MousePosition: input.MousePosition,
         MouseOverWindow: input.IsMouseOverWindow);
 
-    /// <summary>Debug keys: a Tab release cycles the scenes, only with <c>YAPPY_DEBUG=1</c>.</summary>
-    public static void HandleDebugKeys(bool debugEnabled, bool tabReleased, SceneManager scenes)
+    /// <summary>
+    /// Debug keys: a Tab release cycles the scenes, only with <c>YAPPY_DEBUG=1</c>. The skip is a hard audio cut:
+    /// every sound and fade is stopped before the next scene's <c>Enter</c> can start its own sounds.
+    /// </summary>
+    public static void HandleDebugKeys(bool debugEnabled, bool tabReleased, SceneManager scenes, SoundManager sound)
     {
         if (debugEnabled && tabReleased)
         {
+            sound.StopAll();
             scenes.Cycle();
         }
     }
@@ -180,7 +184,7 @@ public sealed class YappyApp : IApplication
         _loop.Frame(timeSinceLastUpdateSeconds, SampleInput(services.Input));
 
         // Debug: cycle scenes (YAPPY_DEBUG=1 only).
-        HandleDebugKeys(_debug.Enabled, services.Input.WasKeyReleasedThisFrame(KeyCode.Tab), _scenes);
+        HandleDebugKeys(_debug.Enabled, services.Input.WasKeyReleasedThisFrame(KeyCode.Tab), _scenes, _sound);
 
         // False ends the yak2d loop: only once the last capture is written and YAPPY_SHOT_EXIT=1.
         return !_capture.ExitRequested;

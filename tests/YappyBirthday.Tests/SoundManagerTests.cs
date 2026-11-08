@@ -97,6 +97,43 @@ public class SoundManagerTests
         Assert.False(_sound.IsFading("toejam_1"));
     }
 
+    [Fact]
+    public void StopAll_StopsEveryLoadedSound_DropsFades_ThenPlayWorks()
+    {
+        _sound.Load("toejam_2", "music/toejam_2.mp3", loop: true, volume: 0.8f);
+        _sound.Play("toejam_1"); // looping, playing
+        _sound.Play("pop");      // one-shot, playing
+        _sound.Play("toejam_2");
+        _sound.Fade("toejam_2", 0.9f, 0f, 3000f);
+        Step(30); // mid-fade
+        Assert.True(_sound.IsFading("toejam_2"));
+
+        var before = _backend.Calls.Count;
+        _sound.StopAll();
+
+        var stopCalls = _backend.Calls.Skip(before).ToList();
+        Assert.Equal(
+            new[] { "Stop:pop", "Stop:toejam_1", "Stop:toejam_2" },
+            stopCalls.OrderBy(c => c, StringComparer.Ordinal));
+        Assert.False(_sound.IsFading("toejam_1"));
+        Assert.False(_sound.IsFading("pop"));
+        Assert.False(_sound.IsFading("toejam_2"));
+        // Loop settings untouched.
+        Assert.True(_backend.Loops["toejam_1"]);
+        Assert.True(_backend.Loops["toejam_2"]);
+        Assert.False(_backend.Loops["pop"]);
+
+        // Later updates send nothing: no volume or play calls for any sound.
+        var afterStop = _backend.Calls.Count;
+        Step(200);
+        Assert.Equal(afterStop, _backend.Calls.Count);
+
+        // The next Play reaches the backend normally.
+        _sound.Play("toejam_1");
+        Assert.Equal("Play:toejam_1", _backend.Calls[^1]);
+        Assert.Equal(afterStop + 1, _backend.Calls.Count);
+    }
+
     [Theory]
     [InlineData(1.7f, 1f)]
     [InlineData(-1f, 0f)]
