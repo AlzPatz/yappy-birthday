@@ -55,13 +55,14 @@ public class ProjectFilesTests
     }
 
     [Fact]
-    public void AppProject_PinsYak2D124()
+    public void AppProject_PinsYak2D125()
     {
         // 1.2.2 (yak2d d581520) puts SwapBuffers, WaitForIdle and ResizeMainWindow under one lock, so a drag-resize
         // no longer recreates the swapchain on two threads at once (7b00c4ce).
         // 1.2.4 fixes a hang on about 30% of window closes: SDL_QUIT on its own now shuts the app down (d773a426).
+        // 1.2.5 runs post-render work on the main thread, so a drag-resize can't leave the draw gate closed.
         var text = File.ReadAllText(Path.Combine(RepoRoot.Find(), "src", "YappyBirthday", "YappyBirthday.csproj"));
-        Assert.Contains("<PackageReference Include=\"Yak2D\" Version=\"1.2.4\" />", text);
+        Assert.Contains("<PackageReference Include=\"Yak2D\" Version=\"1.2.5\" />", text);
     }
 
     [Fact]
@@ -70,7 +71,7 @@ public class ProjectFilesTests
         // The previous pins named in prose, as an assets key or as a PackageReference Version; written only with escaped
         // dots here so this file does not match itself. The swapchain-lock history comment above names the old version
         // before "yak2d" in lower case, so it does not match.
-        var old = new Regex("Yak2D[^\\r\\n]{0,40}?\\b1\\.2\\.[123]\\b");
+        var old = new Regex("Yak2D[^\\r\\n]{0,40}?\\b1\\.2\\.[1234]\\b");
         var root = RepoRoot.Find();
         var files = new[] { "src", "tests" }
             .SelectMany(d => SourceFiles(Path.Combine(root, d), "*"))

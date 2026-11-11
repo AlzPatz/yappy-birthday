@@ -1,7 +1,7 @@
 # Yap-py Birthday!
 
 A preservation port of the `yappybirthday.online` JS/WebGL birthday game to C#, running as a standalone desktop app on
-Yak2D 1.2.4 with MiniAudioEx 3.3.0 for sound. The original site is kept in `yappybirthday.online/` as the reference for
+Yak2D 1.2.5 with MiniAudioEx 3.3.0 for sound. The original site is kept in `yappybirthday.online/` as the reference for
 the port, with the secret parts redacted.
 
 ## Requirements
