@@ -55,23 +55,31 @@ public class ProjectFilesTests
     }
 
     [Fact]
-    public void AppProject_PinsYak2D125()
+    public void AppProject_PinsYak2D130()
     {
         // 1.2.2 (yak2d d581520) puts SwapBuffers, WaitForIdle and ResizeMainWindow under one lock, so a drag-resize
         // no longer recreates the swapchain on two threads at once (7b00c4ce).
         // 1.2.4 fixes a hang on about 30% of window closes: SDL_QUIT on its own now shuts the app down (d773a426).
         // 1.2.5 runs post-render work on the main thread, so a drag-resize can't leave the draw gate closed.
+        // 1.3.0 is the current line; its GL row-mirror change doesn't touch yappy (Vulkan, no raw-pixel textures).
         var text = File.ReadAllText(Path.Combine(RepoRoot.Find(), "src", "YappyBirthday", "YappyBirthday.csproj"));
-        Assert.Contains("<PackageReference Include=\"Yak2D\" Version=\"1.2.5\" />", text);
+        Assert.Contains("<PackageReference Include=\"Yak2D\" Version=\"1.3.0\" />", text);
     }
 
     [Fact]
     public void SourcesTestsAndReadme_NameNoOlderYak2D()
     {
-        // The previous pins named in prose, as an assets key or as a PackageReference Version; written only with escaped
-        // dots here so this file does not match itself. The swapchain-lock history comment above names the old version
-        // before "yak2d" in lower case, so it does not match.
-        var old = new Regex("Yak2D[^\\r\\n]{0,40}?\\b1\\.2\\.[1234]\\b");
+        // Any earlier 1.2.x pin named in prose, as an assets key or as a PackageReference Version; written only with
+        // escaped dots here so this file does not match itself. The history comments above name the old version before
+        // "yak2d" in lower case, or with no upper-case name on the line, so they do not match.
+        var old = new Regex("Yak2D[^\\r\\n]{0,40}?\\b1\\.2\\.\\d+\\b");
+
+        // The guard itself catches the last 1.2.x pin as a PackageReference line and as an assets key; the version is
+        // built at run time so this source does not spell it out.
+        var lastOld = string.Join('.', 1, 2, 5);
+        Assert.Matches(old, $"<PackageReference Include=\"Yak2D\" Version=\"{lastOld}\" />");
+        Assert.Matches(old, $"Yak2D.Api/{lastOld}");
+
         var root = RepoRoot.Find();
         var files = new[] { "src", "tests" }
             .SelectMany(d => SourceFiles(Path.Combine(root, d), "*"))

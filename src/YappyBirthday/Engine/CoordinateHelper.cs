@@ -106,7 +106,8 @@ public static class CoordinateHelper
     /// <summary>
     /// Game UVs to yak2d UVs. Identity: the original flips v internally for GL's bottom-left texture origin
     /// (<c>graphics.js:337</c>, <c>2540-2542</c>, <c>2565-2567</c>); yak2d takes top-left UVs directly, so that
-    /// flip is not replicated. (Assumption to confirm visually; if yak2d's v origin is bottom-left, flip v here.)
+    /// flip is not replicated. Confirmed on screen on Vulkan and OpenGL with Yak2D 1.3.0 (file textures are
+    /// row-mirrored on upload on GL, so the identity mapping holds on both).
     /// </summary>
     public static (float U0, float V0, float U1, float V1) GameUvToYak(float u0, float v0, float u1, float v1) =>
         (u0, v0, u1, v1);
