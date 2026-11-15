@@ -5,7 +5,7 @@ using YappyBirthday.Graphics;
 namespace YappyBirthday.Tests;
 
 /// <summary>
-/// Yak2D 1.3.1 loads images with StbImageSharp, and ImageSharp is gone from the tree (ticket e5295fec).
+/// Yak2D 1.3.2 loads images with StbImageSharp, and ImageSharp is gone from the tree (ticket e5295fec).
 /// The decode tests read real texture bytes from the build output's asset layout; no GPU is needed.
 /// </summary>
 public class ImageLoaderTests
@@ -29,7 +29,7 @@ public class ImageLoaderTests
     }
 
     [Fact]
-    public void AppProjectAssets_PinYak2D131_AndHoldNoImageSharp()
+    public void AppProjectAssets_PinYak2D132_AndHoldNoImageSharp()
     {
         var libraries = ReadLibraries(Path.Combine(RepoRoot(), "src", "YappyBirthday", "obj", "project.assets.json"));
 
@@ -39,7 +39,7 @@ public class ImageLoaderTests
     }
 
     [Fact]
-    public void TestProjectAssets_PinYak2D131_AndHoldNoImageSharp()
+    public void TestProjectAssets_PinYak2D132_AndHoldNoImageSharp()
     {
         var libraries = ReadLibraries(Path.Combine(RepoRoot(), "tests", "YappyBirthday.Tests", "obj", "project.assets.json"));
 
@@ -48,7 +48,7 @@ public class ImageLoaderTests
     }
 
     // The one place the current Yak2D pin is written for the tests; ProjectFilesTests' old-version guard reads it too.
-    internal const string Yak2DVersion = "1.3.1";
+    internal const string Yak2DVersion = "1.3.2";
 
     private static readonly string[] Yak2DPackages =
     [
@@ -56,7 +56,7 @@ public class ImageLoaderTests
         "Yak2D.Input", "Yak2D.Internal", "Yak2D.Surface", "Yak2D.Utility",
     ];
 
-    // Each of the nine packages resolves at exactly 1.3.1, and no Yak2D or Yak2D.* library resolves at any other version.
+    // Each of the nine packages resolves at exactly 1.3.2, and no Yak2D or Yak2D.* library resolves at any other version.
     private static void AssertYak2DPinned(string[] libraries)
     {
         foreach (var id in Yak2DPackages)

@@ -55,7 +55,7 @@ public class ProjectFilesTests
     }
 
     [Fact]
-    public void AppProject_PinsYak2D131()
+    public void AppProject_PinsYak2D132()
     {
         // 1.2.2 (yak2d d581520) puts SwapBuffers, WaitForIdle and ResizeMainWindow under one lock, so a drag-resize
         // no longer recreates the swapchain on two threads at once (7b00c4ce).
@@ -63,8 +63,9 @@ public class ProjectFilesTests
         // 1.2.5 runs post-render work on the main thread, so a drag-resize can't leave the draw gate closed.
         // 1.3.0 is the current line; its GL row-mirror change doesn't touch yappy (Vulkan, no raw-pixel textures).
         // 1.3.1: no API change; a surface created and destroyed in one Update can't be freed before its clear runs.
+        // 1.3.2: no API change; the per-frame GPU wait 1.3.1 added now runs only on frames that destroyed something.
         var text = File.ReadAllText(Path.Combine(RepoRoot.Find(), "src", "YappyBirthday", "YappyBirthday.csproj"));
-        Assert.Contains("<PackageReference Include=\"Yak2D\" Version=\"1.3.1\" />", text);
+        Assert.Contains("<PackageReference Include=\"Yak2D\" Version=\"1.3.2\" />", text);
     }
 
     [Fact]
@@ -79,7 +80,7 @@ public class ProjectFilesTests
 
         // The guard itself catches the previous pin as a PackageReference line and as an assets key, and passes the
         // current pin and a history comment; the old version is built at run time so this source does not spell it out.
-        var lastOld = string.Join('.', 1, 3, 0);
+        var lastOld = string.Join('.', 1, 3, 1);
         Assert.True(NamesOther($"<PackageReference Include=\"Yak2D\" Version=\"{lastOld}\" />"));
         Assert.True(NamesOther($"Yak2D.Api/{lastOld}"));
         Assert.False(NamesOther($"<PackageReference Include=\"Yak2D\" Version=\"{current}\" />"));
