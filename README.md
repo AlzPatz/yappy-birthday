@@ -1,6 +1,6 @@
 # Yap-py Birthday!
 
-[I made the original webgl/js game for my wife's birthday and for fun i've ported it to yak2d via machine minds. i've had to swap out the original music because i didn't have the rights :)]
+[I made the original webgl/js game for my wife's birthday (2016/17 ish?) and for fun i've ported it to yak2d via machine minds. i've had to swap out the original music because i didn't have the rights :)]
 
 A preservation port of the `yappybirthday.online` JS/WebGL birthday game to C#, running as a standalone desktop app on
 Yak2D 1.3.2 with MiniAudioEx 3.3.0 for sound. The original site is kept in `yappybirthday.online/` as the reference for
