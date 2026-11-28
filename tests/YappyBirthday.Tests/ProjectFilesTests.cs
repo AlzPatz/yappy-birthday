@@ -98,10 +98,17 @@ public class ProjectFilesTests
     }
 
     [Fact]
-    public void Readme_HoldsCommandsAndEveryYappySwitch()
+    public void Readme_HoldsRunCommand()
+    {
+        var readme = File.ReadAllText(Path.Combine(RepoRoot.Find(), "README.md"));
+        Assert.Contains("dotnet run --project src/YappyBirthday", readme);
+    }
+
+    [Fact]
+    public void DevelopingDoc_HoldsCommandsAndEveryYappySwitch()
     {
         var root = RepoRoot.Find();
-        var readme = File.ReadAllText(Path.Combine(root, "README.md"));
+        var readme = File.ReadAllText(Path.Combine(root, "docs", "DEVELOPING.md"));
 
         foreach (var required in new[]
                  {
@@ -113,7 +120,7 @@ public class ProjectFilesTests
                      "dotnet-runtime-10.0",
                  })
         {
-            Assert.True(readme.Contains(required, StringComparison.Ordinal), $"README.md lacks '{required}'");
+            Assert.True(readme.Contains(required, StringComparison.Ordinal), $"docs/DEVELOPING.md lacks '{required}'");
         }
 
         var switches = SourceFiles(Path.Combine(root, "src"), "*.cs")
